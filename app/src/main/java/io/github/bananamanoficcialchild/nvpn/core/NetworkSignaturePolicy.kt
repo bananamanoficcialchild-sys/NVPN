@@ -108,10 +108,22 @@ object NetworkSignaturePolicy {
 
     fun lookupNetworkStrategy(existingJson: String?, sig: String?): String? {
         if (existingJson.isNullOrBlank() || sig.isNullOrBlank()) return null
+        val trimmed = existingJson.trim()
         return try {
-            val obj = JSONObject(existingJson)
-            if (!obj.has(sig)) return null
-            obj.optString(sig, "").takeIf { it.isNotEmpty() }
+            if (trimmed.startsWith("[")) {
+                val arr = org.json.JSONArray(trimmed)
+                for (i in 0 until arr.length()) {
+                    val item = arr.optJSONObject(i) ?: continue
+                    if (item.optString("k", "") == sig) {
+                        return item.optString("v", "").takeIf { it.isNotEmpty() }
+                    }
+                }
+                null
+            } else {
+                val obj = JSONObject(trimmed)
+                if (!obj.has(sig)) return null
+                obj.optString(sig, "").takeIf { it.isNotEmpty() }
+            }
         } catch (_: Throwable) {
             null
         }
@@ -124,41 +136,48 @@ object NetworkSignaturePolicy {
         maxEntries: Int = 20
     ): String {
         if (sig.isNullOrBlank() || strategyId.isNullOrBlank()) {
-            return existingJson ?: "{}"
+            return existingJson ?: "[]"
         }
         val cap = maxEntries.coerceAtLeast(1)
-        val orderedKeys = mutableListOf<String>()
-        val oldObj = if (!existingJson.isNullOrBlank()) {
+        val ordered = mutableListOf<Pair<String, String>>()
+        val trimmed = existingJson?.trim().orEmpty()
+        if (trimmed.isNotEmpty()) {
             try {
-                JSONObject(existingJson).also { obj ->
-                    val it = obj.keys()
+                if (trimmed.startsWith("[")) {
+                    val arr = org.json.JSONArray(trimmed)
+                    for (i in 0 until arr.length()) {
+                        val item = arr.optJSONObject(i) ?: continue
+                        val k = item.optString("k", "")
+                        val v = item.optString("v", "")
+                        if (k.isNotEmpty() && v.isNotEmpty() && k != sig) {
+                            ordered.add(k to v)
+                        }
+                    }
+                } else {
+                    val oldObj = JSONObject(trimmed)
+                    val it = oldObj.keys()
                     while (it.hasNext()) {
                         val k = it.next()
-                        if (k != sig) orderedKeys.add(k)
+                        val v = oldObj.optString(k, "")
+                        if (k != sig && v.isNotEmpty()) {
+                            ordered.add(k to v)
+                        }
                     }
                 }
             } catch (_: Throwable) {
-                null
             }
-        } else {
-            null
         }
-        orderedKeys.add(sig)
-        val start = (orderedKeys.size - cap).coerceAtLeast(0)
+        ordered.add(sig to strategyId)
+        val start = (ordered.size - cap).coerceAtLeast(0)
         return try {
-            val out = JSONObject()
-            for (i in start until orderedKeys.size) {
-                val k = orderedKeys[i]
-                if (k == sig) {
-                    out.put(k, strategyId)
-                } else if (oldObj != null) {
-                    val v = oldObj.optString(k, "")
-                    if (v.isNotEmpty()) out.put(k, v)
-                }
+            val out = org.json.JSONArray()
+            for (i in start until ordered.size) {
+                val (k, v) = ordered[i]
+                out.put(JSONObject().put("k", k).put("v", v))
             }
             out.toString()
         } catch (_: Throwable) {
-            "{}"
+            "[]"
         }
     }
 }
