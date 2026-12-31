@@ -308,8 +308,8 @@ echo "[nvpn-hev] Building libhev-socks5-tunnel.so via ndk-build..."
   NDK_APPLICATION_MK="$SRC_DIR/Application.mk" \
   NDK_LIBS_OUT="$OUT_DIR/jniLibs" \
   NDK_OUT="$OUT_DIR/obj" \
-  -j"$(nproc)" \
-  hev-socks5-tunnel
+  APP_MODULES="hev-socks5-tunnel" \
+  -j"$(nproc)"
 
 for ABI in arm64-v8a armeabi-v7a x86 x86_64; do
   SO="$OUT_DIR/jniLibs/$ABI/libhev-socks5-tunnel.so"
