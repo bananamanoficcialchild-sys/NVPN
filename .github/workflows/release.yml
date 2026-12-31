@@ -135,11 +135,7 @@ jobs:
           target: google_apis
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: |
-            python3 scripts/emulator_e2e.py \
-              --apk "$RUNNER_TEMP/out/NVPN_${NVPN_VER}_x86_64.apk" \
-              --pkg "io.github.bananamanoficcialchild.nvpn" \
-              --expected-version-code "$NVPN_VER_CODE" \
-              --expected-version-name "$NVPN_VER"
+            python3 scripts/emulator_e2e.py --apk "$RUNNER_TEMP/out/NVPN_${NVPN_VER}_x86_64.apk" --pkg "io.github.bananamanoficcialchild.nvpn" --expected-version-code "$NVPN_VER_CODE" --expected-version-name "$NVPN_VER"
 
       - name: Generate nvpn.json update manifest
         env:
