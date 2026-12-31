@@ -234,8 +234,8 @@ nvpn_dns_udp_recv_handler (void *arg, struct udp_pcb *pcb, struct pbuf *p,
 """
 tun_src = tun_src.replace(glob_anchor, dns_helpers, 1)
 
-udp_anchor = "    dns = hev_mapped_dns_get ();"
-assert tun_src.count(udp_anchor) == 1, "Could not find hev_mapped_dns_get in udp_recv_handler"
+udp_anchor = "    dns = hev_mapped_dns_get ();\n    if (dns && addr->type == IPADDR_TYPE_V4) {"
+assert tun_src.count(udp_anchor) == 1, "Could not find unique hev_mapped_dns_get in udp_recv_handler"
 udp_intercept = (
     "    if (nvpn_get_dns_port () > 0) {\n"
     "        if (port == 53) {\n"
