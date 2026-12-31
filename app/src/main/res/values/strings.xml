@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">NVPN</string>
+    <string name="home_subtitle">Zero-root anti-DPI tunnel</string>
+
+    <string name="nav_home">Home</string>
+    <string name="nav_apps">Apps</string>
+    <string name="nav_settings">Settings</string>
+
+    <string name="status_connected">Connected</string>
+    <string name="status_connecting">Connecting…</string>
+    <string name="status_reloading">Updating…</string>
+    <string name="status_disconnected">Disconnected</string>
+    <string name="status_error">Error</string>
+
+    <string name="action_connect">Connect</string>
+    <string name="action_disconnect">Disconnect</string>
+    <string name="action_scan_fastest">Scan fastest strategy</string>
+    <string name="action_scanning">Scanning Top 5 strategies…</string>
+    <string name="action_auto_find_strategy">Auto-find fastest strategy</string>
+    <string name="action_test_strategy">Test strategy</string>
+    <string name="action_exclude_russian_apps">Exclude Russian Apps</string>
+    <string name="action_clear_all">Clear all</string>
+    <string name="action_run_dns_diagnostics">Test Russian DNS &amp; ICMP TTL</string>
+    <string name="action_check_updates">Check updates</string>
+    <string name="action_update">Update</string>
+
+    <string name="card_active_strategy">Active DPI strategy</string>
+    <string name="card_split_tunnel">Split tunneling</string>
+    <string name="card_network">Network</string>
+    <string name="network_unknown">Detecting…</string>
+    <string name="auto_adapt_on">Auto-adapt ON</string>
+    <string name="auto_adapt_off">Auto-adapt OFF</string>
+
+    <string name="home_excluded_count">%1$d Direct</string>
+    <string name="home_included_count">%1$d Bypass</string>
+    <string name="mode_exclude_short">Exclude mode</string>
+    <string name="mode_include_short">Include-only</string>
+    <string name="mode_exclude_tab">Exclude (%1$d)</string>
+    <string name="mode_include_tab">Include (%1$d)</string>
+
+    <string name="stats_downloaded">Downloaded</string>
+    <string name="stats_uploaded">Uploaded</string>
+    <string name="stats_dns_mode">DNS Guard</string>
+
+    <string name="apps_title">Per-app bypass</string>
+    <string name="apps_desc_exclude">All apps route through NVPN except apps switched OFF (Direct / no overhead).</string>
+    <string name="apps_desc_include">Only apps switched ON route through NVPN; all other apps stay Direct.</string>
+    <string name="apps_search_hint">Search app name or package…</string>
+    <string name="apps_show_system">Show system apps</string>
+    <string name="apps_count_fmt">%1$d apps</string>
+    <string name="app_route_nvpn">NVPN (DPI Bypass)</string>
+    <string name="app_route_direct">Direct (No Bypass)</string>
+    <string name="toast_russian_apps_excluded">Excluded %1$d Russian apps (Direct)</string>
+
+    <string name="settings_title">Strategies &amp; Settings</string>
+    <string name="section_strategies">Verified Russian Cellular Top 5</string>
+    <string name="section_smart_behavior">Smart Behavior</string>
+    <string name="section_appearance">Appearance</string>
+    <string name="section_dns_diagnostics">Encrypted DNS &amp; Diagnostics</string>
+    <string name="section_updates_about">Updates &amp; About</string>
+
+    <string name="pref_auto_adapt_title">Auto-network adaptation</string>
+    <string name="pref_auto_adapt_summary">Remember winning strategy per Wi-Fi/carrier and rescan in background on switch</string>
+    <string name="pref_boot_title">Start on boot</string>
+    <string name="pref_boot_summary">Reconnect NVPN automatically after device restart</string>
+    <string name="pref_accent_color">Accent color</string>
+    <string name="pref_dev_updates_title">Developer updates</string>
+    <string name="pref_dev_updates_summary">Receive experimental preview builds from GitHub Releases</string>
+
+    <string name="theme_system">System</string>
+    <string name="theme_dark">Dark</string>
+    <string name="theme_light">Light</string>
+
+    <string name="scan_progress_fmt">Testing %1$d/%2$d: %3$s</string>
+    <string name="update_available_title">NVPN %1$s available</string>
+    <string name="error_vpn_permission_denied">VPN permission was not granted</string>
+
+    <string name="notif_channel_name">NVPN Tunnel</string>
+    <string name="notif_channel_desc">Shows active NVPN anti-DPI protection status</string>
+    <string name="notif_title_active">NVPN Active</string>
+    <string name="notif_body_exclude">%1$s · %2$d apps direct</string>
+    <string name="notif_body_include">%1$s · %2$d apps bypassed</string>
+</resources>

@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">NVPN</string>
+    <string name="home_subtitle">Анти-DPI туннель без root</string>
+
+    <string name="nav_home">Главная</string>
+    <string name="nav_apps">Приложения</string>
+    <string name="nav_settings">Настройки</string>
+
+    <string name="status_connected">Подключено</string>
+    <string name="status_connecting">Подключение…</string>
+    <string name="status_reloading">Обновление…</string>
+    <string name="status_disconnected">Отключено</string>
+    <string name="status_error">Ошибка</string>
+
+    <string name="action_connect">Подключить</string>
+    <string name="action_disconnect">Отключить</string>
+    <string name="action_scan_fastest">Найти лучшую стратегию</string>
+    <string name="action_scanning">Проверка Топ-5 стратегий…</string>
+    <string name="action_auto_find_strategy">Автоподбор быстрой стратегии</string>
+    <string name="action_test_strategy">Проверить стратегию</string>
+    <string name="action_exclude_russian_apps">Исключить российские сервисы</string>
+    <string name="action_clear_all">Сбросить</string>
+    <string name="action_run_dns_diagnostics">Тест DNS и ICMP TTL</string>
+    <string name="action_check_updates">Проверить обновления</string>
+    <string name="action_update">Обновить</string>
+
+    <string name="card_active_strategy">Активная стратегия обхода</string>
+    <string name="card_split_tunnel">Раздельное туннелирование</string>
+    <string name="card_network">Сеть</string>
+    <string name="network_unknown">Определение…</string>
+    <string name="auto_adapt_on">Автоадаптация ВКЛ</string>
+    <string name="auto_adapt_off">Автоадаптация ВЫКЛ</string>
+
+    <string name="home_excluded_count">%1$d напрямую</string>
+    <string name="home_included_count">%1$d через NVPN</string>
+    <string name="mode_exclude_short">Исключения</string>
+    <string name="mode_include_short">Только выбранные</string>
+    <string name="mode_exclude_tab">Исключить (%1$d)</string>
+    <string name="mode_include_tab">Только (%1$d)</string>
+
+    <string name="stats_downloaded">Скачано</string>
+    <string name="stats_uploaded">Отправлено</string>
+    <string name="stats_dns_mode">Защита DNS</string>
+
+    <string name="apps_title">Выбор приложений</string>
+    <string name="apps_desc_exclude">Все приложения идут через NVPN, кроме выключенных (напрямую, без задержек).</string>
+    <string name="apps_desc_include">Через NVPN идут только включённые приложения; остальные работают напрямую.</string>
+    <string name="apps_search_hint">Поиск по названию или пакету…</string>
+    <string name="apps_show_system">Системные приложения</string>
+    <string name="apps_count_fmt">%1$d прил.</string>
+    <string name="app_route_nvpn">NVPN (Обход DPI)</string>
+    <string name="app_route_direct">Напрямую (без обхода)</string>
+    <string name="toast_russian_apps_excluded">Исключено %1$d российских приложений (напрямую)</string>
+
+    <string name="settings_title">Стратегии и настройки</string>
+    <string name="section_strategies">Проверенный Топ-5 для РФ</string>
+    <string name="section_smart_behavior">Умная работа</string>
+    <string name="section_appearance">Внешний вид</string>
+    <string name="section_dns_diagnostics">Шифрованный DNS и диагностика</string>
+    <string name="section_updates_about">Обновления и о приложении</string>
+
+    <string name="pref_auto_adapt_title">Автоадаптация к сети</string>
+    <string name="pref_auto_adapt_summary">Запоминать лучшую стратегию для каждой Wi-Fi/сотовой сети и пересканировать в фоне</string>
+    <string name="pref_boot_title">Запуск при загрузке</string>
+    <string name="pref_boot_summary">Автоматически включать NVPN после перезагрузки телефона</string>
+    <string name="pref_accent_color">Акцентный цвет</string>
+    <string name="pref_dev_updates_title">Обновления для разработчиков</string>
+    <string name="pref_dev_updates_summary">Получать экспериментальные сборки с GitHub Releases</string>
+
+    <string name="theme_system">Система</string>
+    <string name="theme_dark">Тёмная</string>
+    <string name="theme_light">Светлая</string>
+
+    <string name="scan_progress_fmt">Тест %1$d/%2$d: %3$s</string>
+    <string name="update_available_title">Доступна версия NVPN %1$s</string>
+    <string name="error_vpn_permission_denied">Разрешение на VPN не предоставлено</string>
+
+    <string name="notif_channel_name">Туннель NVPN</string>
+    <string name="notif_channel_desc">Показывает статус активной защиты от DPI</string>
+    <string name="notif_title_active">NVPN активен</string>
+    <string name="notif_body_exclude">%1$s · %2$d напрямую</string>
+    <string name="notif_body_include">%1$s · %2$d через NVPN</string>
+</resources>

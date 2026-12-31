@@ -1,0 +1,29 @@
+# Gradle & Android build artifacts
+.gradle/
+build/
+app/build/
+local.properties
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+*.idsig
+
+# Native prebuild caches & outputs (built in CI / local build scripts)
+app/src/main/jniLibs/
+native-out/
+
+# Keystores & secrets (NEVER commit!)
+*.jks
+*.keystore
+*.p12
+*.pem
+signing.properties
+
+# IDE
+.idea/
+*.iml
+.DS_Store
+captures/
+.cxx/
