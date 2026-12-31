@@ -213,7 +213,10 @@ object StrategyProbeEngine {
     }
 
     private fun createSocks5ProbeClient(ciadpiPort: Int, dnsResolver: NvpnDnsResolver): OkHttpClient {
-        val okDns = Dns { hostname -> dnsResolver.resolveIpv4(hostname) }
+        val okDns = object : Dns {
+            override fun lookup(hostname: String): List<InetAddress> =
+                dnsResolver.resolveIpv4(hostname)
+        }
         return OkHttpClient.Builder()
             .dns(okDns)
             .socketFactory(Socks5LoopbackSocketFactory(ciadpiPort))
