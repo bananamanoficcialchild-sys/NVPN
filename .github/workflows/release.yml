@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Release tag to publish (e.g. v2.4.0)'
+        description: 'Release tag to publish (e.g. v2.5.0)'
         required: true
-        default: 'v2.4.0'
+        default: 'v2.5.0'
       developer_only:
         description: 'Publish under package.developer opt-in channel instead of public latest'
         type: boolean
@@ -172,11 +172,9 @@ jobs:
               ver: {
                   "versionCode": ver_code,
                   "changelog": [
-                      "Polished VPN Turn-ON & Turn-OFF animations: shockwaves and edge-lighting halos now emerge strictly from directly behind the Power Orb button rim (never overlapping the button face or drifting to arbitrary screen center).",
-                      "Completely removed all touch/drag ripple shaders and settings for an ultra-crisp, distraction-free UI while preserving every NewTUBE theme, Liquid Glass sliding bottom bar, and exact TUBR concentric N launch intro.",
-                      "Added on-device AI App Assistant (AI Scan): type English or Russian requests like 'Deselect all games' or 'Deselect every app that doesn't change its behavior in Russia', preview exact changes, and apply in one tap.",
-                      "Added one-tap 'Copy app list' export inside AI App Assistant so you can share installed app lists from any phone to continuously expand NVPN's built-in smart app library.",
-                      "Zero-clutter subcategorized Settings + Dual-Engine Anti-DPI (libciadpi.so) & Multi-Protocol VPN (sing-box 1.14.13)."
+                      "Added native incy://crypt1/, incy://import/, and incy://add/ deep-link support (AES-256-GCM wire format from MIT @incy/link-encoder) so tapping or pasting INCY / Mavix VPN links imports directly into NVPN with provider name preserved.",
+                      "Registered incy:// scheme in AndroidManifest.xml so Android opens NVPN directly from Telegram bots, browsers, and QR codes.",
+                      "Behind-the-button VPN Turn-ON/OFF edge-lighting polish, zero ripples, on-device AI App Assistant (AI Scan) + Copy app list export, and Dual-Engine Anti-DPI (libciadpi.so) + Multi-Protocol VPN (sing-box 1.14.13)."
                   ]
               }
           }
@@ -191,7 +189,7 @@ jobs:
       - name: Publish GitHub Release (arm64-v8a + universal + nvpn.json, zero .idsig)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ github.event.inputs.release_tag || 'v2.4.0' }}
+          RELEASE_TAG: ${{ github.event.inputs.release_tag || 'v2.5.0' }}
           DEVELOPER_ONLY: ${{ github.event.inputs.developer_only || 'false' }}
           NVPN_VER: ${{ env.NVPN_VER }}
           KEYSTORE_SHA256: ${{ env.KEYSTORE_SHA256 }}
@@ -208,16 +206,12 @@ jobs:
           fi
 
           NOTES="$(cat <<EOF
-          ### NVPN \`$VER\` — Button-Origin Edge-Lighting Polish, Zero Ripples & AI App Assistant
-          - **Polished Behind-the-Button VPN Turn-ON & Turn-OFF Animations:**
-            - Every radial shockwave and halo now originates strictly from the Power Orb button's exact measured center and outer rim — cleanly masked behind the button so not a single pixel ever goes over the button face.
-            - **Turn-ON:** Primary + harmonic shockwaves erupt from behind the button rim + dual bottom-to-top bezel edge-lighting surge.
-            - **Turn-OFF:** Top-to-bottom cool frosted silver drain + inward contraction wave collapsing cleanly back behind the button rim.
-          - **Ripples Completely Removed:**
-            - Stripped all touch/drag ripple code and preferences while keeping all 9 exact NewTUBE themes, the exact sliding 3D convex Liquid Glass bottom bar, and the exact TUBR concentric \`N\` launch intro.
-          - **Intelligent AI App Assistant (\`✨ AI Scan\`):**
-            - Offline natural-language assistant (English & Russian) in the **Apps** tab: ask *"Deselect all games"*, *"Deselect every app that doesn't change its behavior in Russia"*, *"Only keep blocked apps and browsers"*, or tap **Smart RU Split** / **No Games** / **Unchanged in RU**, preview exact changes, and apply in one tap.
-            - **One-Tap \`Copy app list\`:** Copy your phone's (or family/friends' phones') installed app list cleanly to continuously expand NVPN's built-in smart app library.
+          ### NVPN \`$VER\` — Native \`incy://crypt1/\` Deep-Link Support
+          - **Direct \`incy://\` Import & Decryption:**
+            - Supports \`incy://crypt1/<payload>\` (official MIT-licensed \`@incy/link-encoder\` AES-256-GCM wire format), \`incy://import/<url>\`, and \`incy://add/<uri>\`.
+            - Registered \`incy://\` in \`AndroidManifest.xml\` so tapping any INCY/Mavix link in Telegram or a browser opens NVPN and imports the subscription automatically (preserving the embedded provider display name).
+          - **Includes everything from \`v2.4.0\`:**
+            - Behind-the-button VPN Turn-ON/OFF edge-lighting polish, zero ripples, on-device **AI App Assistant** (\`✨ AI Scan\`) + **Copy app list** export, exact TUBR \`N\` launch intro, all 9 NewTUBE themes, and sliding Liquid Glass bottom bar.
           - **Permanent Release Signing Key (SHA-256):** \`$KEYSTORE_SHA256\` (upgrades cleanly in-place over previous versions).
 
           ### Direct Downloads

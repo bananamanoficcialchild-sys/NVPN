@@ -30,13 +30,67 @@ object NekoUriParser {
         data class Error(val message: String) : ImportResult()
     }
 
+    private const val INCY_CRYPT1_PREFIX = "incy://crypt1/"
+    // Public K1 key from MIT-licensed @incy/link-encoder (SHA-256 fp: b6bf708471cc90043232967660aade86a50b4e57929db2e53c5fa34db624c08c)
+    private const val INCY_CRYPT1_KEY_B64 = "9tQOoMioiZ18aC0Jug1BZd/is91F5rs+JcsjPPAMJGI="
+
+    data class IncyDecoded(val url: String, val name: String? = null)
+
     /**
-     * Unwraps deep-link schemes used by Mavix VPN, Telegram bots, NekoRay, NekoBox, v2rayNG,
-     * v2rayTun, Hiddify, Happ, and Clash into either a subscription URL or raw profile input.
+     * Decrypts an `incy://crypt1/<payload>` deep link using the official MIT-licensed
+     * `@incy/link-encoder` AES-256-GCM wire format:
+     *   `base64url(iv[12] || ciphertext || tag[16])` -> `{"n":"...","url":"https://...","v":1}`.
+     */
+    fun decryptIncyCrypt1(rawInput: String): IncyDecoded? {
+        val trimmed = rawInput.trim()
+        if (!trimmed.startsWith(INCY_CRYPT1_PREFIX, ignoreCase = true)) return null
+        val payload = trimmed.substring(INCY_CRYPT1_PREFIX.length).substringBefore('#').trimEnd('/').trim()
+        if (payload.isEmpty()) return null
+        return try {
+            val padded = payload + "=".repeat((4 - payload.length % 4) % 4)
+            val wire = Base64.getUrlDecoder().decode(padded)
+            if (wire.size < 12 + 16 + 1) return null
+            val iv = wire.copyOfRange(0, 12)
+            val ctAndTag = wire.copyOfRange(12, wire.size)
+            val keyBytes = Base64.getDecoder().decode(INCY_CRYPT1_KEY_B64)
+            val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(
+                javax.crypto.Cipher.DECRYPT_MODE,
+                javax.crypto.spec.SecretKeySpec(keyBytes, "AES"),
+                javax.crypto.spec.GCMParameterSpec(128, iv)
+            )
+            val plaintext = String(cipher.doFinal(ctAndTag), StandardCharsets.UTF_8)
+            val obj = JSONObject(plaintext)
+            val url = obj.optString("url", "").trim()
+            if (url.isEmpty()) return null
+            val name = obj.optString("n", "").trim().takeIf { it.isNotEmpty() }
+            IncyDecoded(url = url, name = name)
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    /**
+     * Unwraps deep-link schemes used by INCY (`incy://crypt1/`, `incy://import/`, `incy://add/`),
+     * Mavix VPN, Telegram bots, NekoRay, NekoBox, v2rayNG, v2rayTun, Hiddify, Happ, and Clash
+     * into either a subscription URL or raw profile input.
      */
     fun unwrapDeepLink(rawInput: String): String {
         val trimmed = rawInput.trim()
         val lower = trimmed.lowercase()
+
+        // INCY encrypted deep link: incy://crypt1/<base64url>
+        if (lower.startsWith(INCY_CRYPT1_PREFIX)) {
+            decryptIncyCrypt1(trimmed)?.let { return it.url }
+        }
+
+        // INCY plain wrappers: incy://import/<url> or incy://add/<uri_or_url>
+        if (lower.startsWith("incy://import/")) {
+            return trimmed.substring("incy://import/".length).trim()
+        }
+        if (lower.startsWith("incy://add/")) {
+            return trimmed.substring("incy://add/".length).trim()
+        }
 
         // Direct sub:// base64-encoded subscription URL
         if (lower.startsWith("sub://")) {
@@ -47,10 +101,10 @@ object NekoUriParser {
             }
         }
 
-        // Deep-link wrapper schemes: nekoray://, nekobox://, v2raytun://, v2rayng://, hiddify://, happ://, clash://, sn://, nvpn://
+        // Deep-link wrapper schemes: nekoray://, nekobox://, v2raytun://, v2rayng://, hiddify://, happ://, clash://, sn://, nvpn://, incy://
         val wrapperSchemes = listOf(
             "nekoray://", "nekobox://", "v2raytun://", "v2rayng://", "v2rayn://",
-            "hiddify://", "happ://", "clash://", "sn://", "nvpn://"
+            "hiddify://", "happ://", "clash://", "sn://", "nvpn://", "incy://"
         )
         if (wrapperSchemes.any { lower.startsWith(it) }) {
             // Check ?url=... or ?import=... query parameter
@@ -73,7 +127,14 @@ object NekoUriParser {
 
     /** Universal entry point for clipboard, file, QR code, or deep-link import. */
     fun parseAny(rawInput: String, groupId: String = ProfileGroup.GROUP_ID_DEFAULT): ImportResult {
-        val unwrapped = unwrapDeepLink(rawInput).trim()
+        val rawTrimmed = rawInput.trim()
+        val incyDecoded = if (rawTrimmed.startsWith(INCY_CRYPT1_PREFIX, ignoreCase = true)) {
+            decryptIncyCrypt1(rawTrimmed)
+                ?: return ImportResult.Error("Invalid or corrupted incy://crypt1 link")
+        } else {
+            null
+        }
+        val unwrapped = (incyDecoded?.url ?: unwrapDeepLink(rawTrimmed)).trim()
         if (unwrapped.isEmpty()) return ImportResult.Error("Empty input")
 
         // 1. Standalone HTTP(S) subscription URL (single line, not a proxy link with user@host)
@@ -81,7 +142,7 @@ object NekoUriParser {
             (unwrapped.startsWith("https://", ignoreCase = true) || unwrapped.startsWith("http://", ignoreCase = true)) &&
             !unwrapped.substringAfter("://").substringBefore('/').contains('@')
         ) {
-            val hostName = try {
+            val hostName = incyDecoded?.name ?: try {
                 URI(unwrapped).host?.removePrefix("www.")?.removePrefix("sub.")
             } catch (_: Exception) {
                 null

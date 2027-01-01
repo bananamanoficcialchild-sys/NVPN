@@ -63,6 +63,7 @@
                 <data android:scheme="nekoray" />
                 <data android:scheme="nekobox" />
                 <data android:scheme="sn" />
+                <data android:scheme="incy" />
             </intent-filter>
         </activity>
 
