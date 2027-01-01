@@ -241,5 +241,27 @@ class SingBoxConfigGeneratorTest {
         assertValidSingBoxConfig("2-Hop Chain", chainJson)
         assertTrue(chainJson.contains("\"hop-0\""))
         assertTrue(chainJson.contains("\"nvpn-antidpi\""))
+
+        // Verify Auto-Fastest urltest group (Mavix Turbo) + TCP Fast Open
+        val autoFast = ProxyProfile(
+            id = "auto-fast-1",
+            name = "Mavix Auto-Fastest",
+            type = ProfileType.URLTEST_GROUP,
+            chainIds = listOf("vless-reality", "trojan", "hy2")
+        )
+        val autoFastJson = SingBoxConfigGenerator.generate(
+            profile = autoFast,
+            options = SingBoxConfigGenerator.BuildOptions(
+                socksPort = 10808,
+                dnsPort = 10853,
+                clashApiPort = 19090,
+                allProfiles = profiles + autoFast,
+                coreSettings = core.copy(turboLowLatency = true),
+                customRules = rules
+            )
+        )
+        assertValidSingBoxConfig("Auto-Fastest Group", autoFastJson)
+        assertTrue(autoFastJson.contains("\"urltest\""))
+        assertTrue(autoFastJson.contains("\"tcp_fast_open\": true"))
     }
 }

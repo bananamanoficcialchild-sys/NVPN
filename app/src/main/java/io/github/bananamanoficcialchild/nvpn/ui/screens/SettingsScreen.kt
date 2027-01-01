@@ -21,6 +21,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Dns
@@ -35,6 +36,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -45,6 +47,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -56,6 +59,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -71,6 +75,7 @@ import io.github.bananamanoficcialchild.nvpn.ui.UiPrefsSnapshot
 import io.github.bananamanoficcialchild.nvpn.ui.theme.NvpnPalettes
 import io.github.bananamanoficcialchild.nvpn.update.UpdateManifestParser
 import io.github.bananamanoficcialchild.nvpn.vpn.NvpnState
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -88,6 +93,15 @@ fun SettingsScreen(
     onSetStartOnBoot: (Boolean) -> Unit,
     onSetAccentPreset: (NvpnPrefs.AccentPreset) -> Unit,
     onSetDarkMode: (NvpnPrefs.DarkModePref) -> Unit,
+    onSetGlassiness: (Float) -> Unit,
+    onSetCalmFrostedLook: (Boolean) -> Unit,
+    onSetAnimationStyle: (NvpnPrefs.AnimationStyle) -> Unit,
+    onSetAnimationStrength: (Float) -> Unit,
+    onSetRipplesEnabled: (Boolean) -> Unit,
+    onSetIntroEnabled: (Boolean) -> Unit,
+    onPreviewIntro: () -> Unit,
+    onSetPerformanceTier: (NvpnPrefs.PerformanceTier) -> Unit,
+    onSetUiScale: (Float) -> Unit,
     onSetDeveloperUpdates: (Boolean) -> Unit,
     onUpdateCoreSettings: ((NekoCoreSettings) -> NekoCoreSettings) -> Unit,
     onExportBackup: () -> Unit,
@@ -123,7 +137,7 @@ fun SettingsScreen(
             SectionTitle(stringResource(R.string.section_strategies))
             Spacer(Modifier.height(6.dp))
             Card(
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(22.dp),
                 colors = CardDefaults.cardColors(containerColor = cs.surface)
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
@@ -193,15 +207,22 @@ fun SettingsScreen(
             }
         }
 
-        // 2. VPN Core Engine (sing-box 1.14 — V2Ray / Mavix / WireGuard / Hysteria2)
+        // 2. VPN Core Engine (sing-box 1.14 — Mavix / V2Ray / WireGuard / Hysteria2)
         item {
             SectionTitle(stringResource(R.string.section_vpn_core))
             Spacer(Modifier.height(6.dp))
             Card(
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(22.dp),
                 colors = CardDefaults.cardColors(containerColor = cs.surface)
             ) {
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                    ToggleSettingRow(
+                        title = stringResource(R.string.pref_turbo_low_latency_title),
+                        summary = stringResource(R.string.pref_turbo_low_latency_summary),
+                        checked = coreSettings.turboLowLatency,
+                        onCheckedChange = { v -> onUpdateCoreSettings { it.copy(turboLowLatency = v) } }
+                    )
+                    HorizontalDivider(color = cs.outline.copy(alpha = 0.25f))
                     ToggleSettingRow(
                         title = stringResource(R.string.pref_global_shield_title),
                         summary = stringResource(R.string.pref_global_shield_summary),
@@ -287,38 +308,12 @@ fun SettingsScreen(
             }
         }
 
-        // 3. Smart Network Adaptation & Boot
-        item {
-            SectionTitle(stringResource(R.string.section_smart_behavior))
-            Spacer(Modifier.height(6.dp))
-            Card(
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = cs.surface)
-            ) {
-                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-                    ToggleSettingRow(
-                        title = stringResource(R.string.pref_auto_adapt_title),
-                        summary = stringResource(R.string.pref_auto_adapt_summary),
-                        checked = prefs.autoAdapt,
-                        onCheckedChange = onSetAutoAdapt
-                    )
-                    HorizontalDivider(color = cs.outline.copy(alpha = 0.25f))
-                    ToggleSettingRow(
-                        title = stringResource(R.string.pref_boot_title),
-                        summary = stringResource(R.string.pref_boot_summary),
-                        checked = prefs.startOnBoot,
-                        onCheckedChange = onSetStartOnBoot
-                    )
-                }
-            }
-        }
-
-        // 4. Appearance & TUBR Accent Themes
+        // 3. NewTUBE Appearance (All 9 Color Themes, Light/Dark, Liquid Glassiness, Calm Frosted Look, UI Scale)
         item {
             SectionTitle(stringResource(R.string.section_appearance))
             Spacer(Modifier.height(6.dp))
             Card(
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(22.dp),
                 colors = CardDefaults.cardColors(containerColor = cs.surface)
             ) {
                 Column(
@@ -347,50 +342,224 @@ fun SettingsScreen(
                         style = MaterialTheme.typography.labelMedium,
                         color = cs.onSurfaceVariant
                     )
+                    // All 9 NewTUBE color themes with named pills & Google 4-color gradient dot
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         for (palette in NvpnPalettes.ALL) {
                             val selected = palette.preset == prefs.accentPreset
-                            val swatchColor = if (palette.preset == NvpnPrefs.AccentPreset.WALLPAPER) {
-                                Color(0xFF64748B)
-                            } else {
-                                palette.primaryBright
-                            }
-                            Box(
+                            Row(
                                 modifier = Modifier
-                                    .size(38.dp)
-                                    .clip(CircleShape)
-                                    .background(swatchColor)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(if (selected) cs.primary.copy(alpha = 0.16f) else cs.surfaceVariant)
                                     .border(
-                                        width = if (selected) 3.dp else 1.dp,
-                                        color = if (selected) cs.onBackground else cs.outline.copy(alpha = 0.4f),
-                                        shape = CircleShape
+                                        width = if (selected) 1.5.dp else 1.dp,
+                                        color = if (selected) cs.primary else cs.outline.copy(alpha = 0.3f),
+                                        shape = RoundedCornerShape(999.dp)
                                     )
-                                    .clickable { onSetAccentPreset(palette.preset) },
-                                contentAlignment = Alignment.Center
+                                    .clickable { onSetAccentPreset(palette.preset) }
+                                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(7.dp)
                             ) {
-                                if (selected) {
-                                    Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(20.dp))
-                                } else if (palette.preset == NvpnPrefs.AccentPreset.WALLPAPER) {
-                                    Text("M", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                Box(
+                                    modifier = Modifier
+                                        .size(16.dp)
+                                        .clip(CircleShape)
+                                        .then(
+                                            when {
+                                                palette.isGoogleGradient -> Modifier.background(Brush.sweepGradient(NvpnPalettes.GOOGLE_COLORS))
+                                                palette.isGold -> Modifier.background(Brush.linearGradient(listOf(Color(0xFFF0C869), Color(0xFFC5962B))))
+                                                else -> Modifier.background(palette.primary)
+                                            }
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (selected) {
+                                        Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(11.dp))
+                                    }
                                 }
+                                Text(
+                                    text = palette.preset.displayName,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (selected) cs.primary else cs.onSurface
+                                )
                             }
+                        }
+                    }
+
+                    HorizontalDivider(color = cs.outline.copy(alpha = 0.25f))
+
+                    // Liquid Glassiness slider (0%..100%)
+                    SliderSettingRow(
+                        title = stringResource(R.string.pref_glassiness_title),
+                        summary = stringResource(R.string.pref_glassiness_summary),
+                        valueLabel = "${(prefs.glassiness * 100f).roundToInt()}%",
+                        value = prefs.glassiness,
+                        valueRange = 0f..1f,
+                        onValueChange = onSetGlassiness
+                    )
+
+                    HorizontalDivider(color = cs.outline.copy(alpha = 0.25f))
+
+                    ToggleSettingRow(
+                        title = stringResource(R.string.pref_calm_frosted_title),
+                        summary = stringResource(R.string.pref_calm_frosted_summary),
+                        checked = prefs.calmFrostedLook,
+                        onCheckedChange = onSetCalmFrostedLook
+                    )
+
+                    HorizontalDivider(color = cs.outline.copy(alpha = 0.25f))
+
+                    // UI Scale slider (85%..115%)
+                    SliderSettingRow(
+                        title = stringResource(R.string.pref_ui_scale_title),
+                        summary = stringResource(R.string.pref_ui_scale_summary),
+                        valueLabel = "${(prefs.uiScale * 100f).roundToInt()}%",
+                        value = prefs.uiScale,
+                        valueRange = 0.85f..1.15f,
+                        onValueChange = onSetUiScale
+                    )
+                }
+            }
+        }
+
+        // 4. NewTUBE Motion & Effects (Animation Style, Strength, Huygens Ripples, Launch Intro, Visual Effects Tier)
+        item {
+            SectionTitle(stringResource(R.string.section_motion_effects))
+            Spacer(Modifier.height(6.dp))
+            Card(
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = cs.surface)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.pref_anim_style_title),
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        text = stringResource(R.string.pref_anim_style_summary),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        for (style in NvpnPrefs.AnimationStyle.entries) {
+                            FilterChip(
+                                selected = prefs.animationStyle == style,
+                                onClick = { onSetAnimationStyle(style) },
+                                label = { Text(style.label, fontSize = 12.sp) }
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(color = cs.outline.copy(alpha = 0.25f))
+
+                    SliderSettingRow(
+                        title = stringResource(R.string.pref_anim_strength_title),
+                        summary = stringResource(R.string.pref_anim_strength_summary),
+                        valueLabel = "${(prefs.animationStrength * 100f).roundToInt()}%",
+                        value = prefs.animationStrength,
+                        valueRange = 0f..1.5f,
+                        onValueChange = onSetAnimationStrength
+                    )
+
+                    HorizontalDivider(color = cs.outline.copy(alpha = 0.25f))
+
+                    ToggleSettingRow(
+                        title = stringResource(R.string.pref_ripples_title),
+                        summary = stringResource(R.string.pref_ripples_summary),
+                        checked = prefs.ripplesEnabled,
+                        onCheckedChange = onSetRipplesEnabled
+                    )
+
+                    HorizontalDivider(color = cs.outline.copy(alpha = 0.25f))
+
+                    ToggleSettingRow(
+                        title = stringResource(R.string.pref_intro_title),
+                        summary = stringResource(R.string.pref_intro_summary),
+                        checked = prefs.introEnabled,
+                        onCheckedChange = onSetIntroEnabled
+                    )
+                    OutlinedButton(
+                        onClick = onPreviewIntro,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.AutoAwesome, null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.action_preview_intro))
+                    }
+
+                    HorizontalDivider(color = cs.outline.copy(alpha = 0.25f))
+
+                    Text(
+                        text = stringResource(R.string.pref_perf_tier_title),
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        for (tier in NvpnPrefs.PerformanceTier.entries) {
+                            FilterChip(
+                                selected = prefs.performanceTier == tier,
+                                onClick = { onSetPerformanceTier(tier) },
+                                label = { Text(tier.label, fontSize = 12.sp) }
+                            )
                         }
                     }
                 }
             }
         }
 
-        // 5. Verified Russian DNS & ICMP AutoTTL Diagnostics
+        // 5. Smart Network Adaptation & Boot
+        item {
+            SectionTitle(stringResource(R.string.section_smart_behavior))
+            Spacer(Modifier.height(6.dp))
+            Card(
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = cs.surface)
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                    ToggleSettingRow(
+                        title = stringResource(R.string.pref_auto_adapt_title),
+                        summary = stringResource(R.string.pref_auto_adapt_summary),
+                        checked = prefs.autoAdapt,
+                        onCheckedChange = onSetAutoAdapt
+                    )
+                    HorizontalDivider(color = cs.outline.copy(alpha = 0.25f))
+                    ToggleSettingRow(
+                        title = stringResource(R.string.pref_boot_title),
+                        summary = stringResource(R.string.pref_boot_summary),
+                        checked = prefs.startOnBoot,
+                        onCheckedChange = onSetStartOnBoot
+                    )
+                }
+            }
+        }
+
+        // 6. Verified Russian DNS & ICMP AutoTTL Diagnostics
         item {
             SectionTitle(stringResource(R.string.section_dns_diagnostics))
             Spacer(Modifier.height(6.dp))
             Card(
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(22.dp),
                 colors = CardDefaults.cardColors(containerColor = cs.surface)
             ) {
                 Column(
@@ -438,12 +607,12 @@ fun SettingsScreen(
             }
         }
 
-        // 6. GitHub Auto-Updates & About
+        // 7. GitHub Auto-Updates & About
         item {
             SectionTitle(stringResource(R.string.section_updates_about))
             Spacer(Modifier.height(6.dp))
             Card(
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(22.dp),
                 colors = CardDefaults.cardColors(containerColor = cs.surface)
             ) {
                 Column(
@@ -577,5 +746,38 @@ private fun ToggleSettingRow(
         }
         Spacer(Modifier.width(12.dp))
         Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+private fun SliderSettingRow(
+    title: String,
+    summary: String,
+    valueLabel: String,
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    onValueChange: (Float) -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(text = title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            Text(
+                text = valueLabel,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        Text(text = summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Slider(
+            value = value.coerceIn(valueRange.start, valueRange.endInclusive),
+            onValueChange = onValueChange,
+            valueRange = valueRange,
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }

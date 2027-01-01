@@ -122,6 +122,7 @@ fun ProfilesScreen(
     onSelectFastest: (String) -> Unit,
     onRemoveDuplicates: () -> Unit,
     onClearUnavailable: () -> Unit,
+    onCreateAutoFastest: (String) -> Unit,
     onCopyToast: (String) -> Unit,
     contentPadding: PaddingValues
 ) {
@@ -295,6 +296,7 @@ fun ProfilesScreen(
                     SubscriptionBannerCard(
                         group = selectedGroup,
                         onRefresh = { onRefreshSubscription(selectedGroup.id) },
+                        onAutoFastest = { onCreateAutoFastest(selectedGroup.id) },
                         onDelete = { onDeleteGroup(selectedGroup.id) }
                     )
                 }
@@ -645,6 +647,7 @@ fun ProfilesScreen(
 private fun SubscriptionBannerCard(
     group: ProfileGroup,
     onRefresh: () -> Unit,
+    onAutoFastest: () -> Unit,
     onDelete: () -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
@@ -682,6 +685,16 @@ private fun SubscriptionBannerCard(
                         Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.action_delete), tint = cs.error)
                     }
                 }
+            }
+            FilledTonalButton(
+                onClick = onAutoFastest,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+                Icon(Icons.Rounded.Bolt, null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.action_auto_fastest_group), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
             if (info != null && info.totalBytes > 0L) {
                 LinearProgressIndicator(

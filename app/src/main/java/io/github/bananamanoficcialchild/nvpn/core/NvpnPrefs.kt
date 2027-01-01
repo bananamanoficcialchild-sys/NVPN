@@ -5,8 +5,10 @@ import android.content.SharedPreferences
 
 /**
  * Persistent settings store for NVPN: active strategy, split-tunnel mode, per-app bypass/direct
- * lists, Russian preset state, per-network winning strategy cache, TUBR accent themes + dark mode,
- * auto-network adaptation, start-on-boot, and update preferences.
+ * lists, Russian preset state, per-network winning strategy cache, all 9 NewTUBE themes + dark mode,
+ * full NewTUBE appearance & motion preferences (glassiness, calm frosted look, animation style &
+ * strength, Huygens ripples, launch intro, performance tier, UI scale), auto-network adaptation,
+ * start-on-boot, and update preferences.
  */
 object NvpnPrefs {
     private const val PREFS_NAME = "nvpn_prefs"
@@ -24,17 +26,26 @@ object NvpnPrefs {
     private const val KEY_DARK_MODE = "dark_mode"
     private const val KEY_DEV_UPDATES = "developer_updates"
     private const val KEY_SHOW_SYSTEM_APPS = "show_system_apps"
+    private const val KEY_GLASSINESS = "nt_glassiness"
+    private const val KEY_CALM_FROSTED = "nt_calm_frosted"
+    private const val KEY_ANIM_STYLE = "nt_anim_style"
+    private const val KEY_ANIM_STRENGTH = "nt_anim_strength"
+    private const val KEY_RIPPLES_ENABLED = "nt_ripples_enabled"
+    private const val KEY_INTRO_ENABLED = "nt_intro_enabled"
+    private const val KEY_PERF_TIER = "nt_perf_tier"
+    private const val KEY_UI_SCALE = "nt_ui_scale"
     private const val MAX_SAVED_NETWORKS = 20
 
-    enum class AccentPreset(val key: String) {
-        CRIMSON("crimson"),
-        OCEAN("ocean"),
-        EMERALD("emerald"),
-        SUNSET("sunset"),
-        PURPLE("purple"),
-        ROSE("rose"),
-        GOLD("gold"),
-        WALLPAPER("wallpaper");
+    enum class AccentPreset(val key: String, val displayName: String) {
+        CRIMSON("crimson", "NewTUBE"),
+        GOLD("gold", "Gold"),
+        PURPLE("purple", "Purple"),
+        OCEAN("ocean", "Ocean"),
+        EMERALD("emerald", "Emerald"),
+        ROSE("rose", "Rose"),
+        SUNSET("sunset", "Sunset"),
+        WALLPAPER("wallpaper", "Material You"),
+        GOOGLE("google", "Google");
 
         companion object {
             fun fromKey(key: String?): AccentPreset =
@@ -50,6 +61,33 @@ object NvpnPrefs {
         companion object {
             fun fromKey(key: String?): DarkModePref =
                 entries.firstOrNull { it.key == key } ?: SYSTEM
+        }
+    }
+
+    /** Exact 5 NewTUBE animation curves from motion.js. */
+    enum class AnimationStyle(val key: String, val label: String, val baseDurationMs: Int) {
+        LIQUID("liquid", "Liquid Glass", 320),
+        SILKY("silky", "Silky", 390),
+        SNAPPY("snappy", "Snappy", 190),
+        PLAYFUL("playful", "Playful", 360),
+        MINIMAL("minimal", "Minimal", 120);
+
+        companion object {
+            fun fromKey(key: String?): AnimationStyle =
+                entries.firstOrNull { it.key == key } ?: LIQUID
+        }
+    }
+
+    enum class PerformanceTier(val key: String, val label: String) {
+        AUTO("auto", "Auto"),
+        ULTRA("ultra", "Ultra"),
+        HIGH("high", "High"),
+        BALANCED("balanced", "Balanced"),
+        LITE("lite", "Lite");
+
+        companion object {
+            fun fromKey(key: String?): PerformanceTier =
+                entries.firstOrNull { it.key == key } ?: AUTO
         }
     }
 
@@ -183,5 +221,61 @@ object NvpnPrefs {
 
     fun setShowSystemApps(context: Context, show: Boolean) {
         prefs(context).edit().putBoolean(KEY_SHOW_SYSTEM_APPS, show).apply()
+    }
+
+    fun getGlassiness(context: Context): Float =
+        prefs(context).getFloat(KEY_GLASSINESS, 0.78f).coerceIn(0f, 1f)
+
+    fun setGlassiness(context: Context, value: Float) {
+        prefs(context).edit().putFloat(KEY_GLASSINESS, value.coerceIn(0f, 1f)).apply()
+    }
+
+    fun isCalmFrostedLook(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_CALM_FROSTED, false)
+
+    fun setCalmFrostedLook(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_CALM_FROSTED, enabled).apply()
+    }
+
+    fun getAnimationStyle(context: Context): AnimationStyle =
+        AnimationStyle.fromKey(prefs(context).getString(KEY_ANIM_STYLE, null))
+
+    fun setAnimationStyle(context: Context, style: AnimationStyle) {
+        prefs(context).edit().putString(KEY_ANIM_STYLE, style.key).apply()
+    }
+
+    fun getAnimationStrength(context: Context): Float =
+        prefs(context).getFloat(KEY_ANIM_STRENGTH, 1.0f).coerceIn(0f, 1.5f)
+
+    fun setAnimationStrength(context: Context, value: Float) {
+        prefs(context).edit().putFloat(KEY_ANIM_STRENGTH, value.coerceIn(0f, 1.5f)).apply()
+    }
+
+    fun isRipplesEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_RIPPLES_ENABLED, true)
+
+    fun setRipplesEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_RIPPLES_ENABLED, enabled).apply()
+    }
+
+    fun isIntroEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_INTRO_ENABLED, true)
+
+    fun setIntroEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_INTRO_ENABLED, enabled).apply()
+    }
+
+    fun getPerformanceTier(context: Context): PerformanceTier =
+        PerformanceTier.fromKey(prefs(context).getString(KEY_PERF_TIER, null))
+
+    fun setPerformanceTier(context: Context, tier: PerformanceTier) {
+        prefs(context).edit().putString(KEY_PERF_TIER, tier.key).apply()
+    }
+
+    fun getUiScale(context: Context): Float =
+        prefs(context).getFloat(KEY_UI_SCALE, 1.0f).coerceIn(0.85f, 1.15f)
+
+    fun setUiScale(context: Context, scale: Float) {
+        prefs(context).edit().putFloat(KEY_UI_SCALE, scale.coerceIn(0.85f, 1.15f)).apply()
     }
 }

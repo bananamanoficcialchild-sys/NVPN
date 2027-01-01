@@ -153,4 +153,25 @@
     <string name="pref_allow_lan_title">Allow LAN proxy sharing</string>
     <string name="pref_allow_lan_summary">Expose mixed SOCKS5/HTTP proxy on 0.0.0.0:%1$d for Wi-Fi devices</string>
     <string name="pref_custom_dns_title">Custom sing-box DNS &amp; LAN port</string>
+
+    <string name="action_auto_fastest_group">⚡ Auto-Fastest (switch to least-congested server)</string>
+    <string name="pref_turbo_low_latency_title">Low-Latency Turbo (TCP Fast Open)</string>
+    <string name="pref_turbo_low_latency_summary">Enables TCP Fast Open &amp; 4s fast failover on imported servers for lower handshake ping</string>
+    <string name="pref_glassiness_title">Liquid glassiness</string>
+    <string name="pref_glassiness_summary">Slide left for calm Frosted Glass, right for full optical Liquid Glass</string>
+    <string name="pref_calm_frosted_title">Calm frosted look</string>
+    <string name="pref_calm_frosted_summary">Switch optical liquid refraction to calmer frosted surfaces</string>
+    <string name="pref_ui_scale_title">UI scale</string>
+    <string name="pref_ui_scale_summary">Scale app density &amp; typography (85%–115%)</string>
+    <string name="section_motion_effects">Motion &amp; Effects</string>
+    <string name="pref_anim_style_title">Animation style</string>
+    <string name="pref_anim_style_summary">Changes springs, curves, and bottom-bar droplet physics app-wide</string>
+    <string name="pref_anim_strength_title">Animation strength</string>
+    <string name="pref_anim_strength_summary">Scales motion duration, bounce, and ripple intensity (0%–150%)</string>
+    <string name="pref_ripples_title">Ripple effects</string>
+    <string name="pref_ripples_summary">Continuous Huygens V-wake drag trails &amp; tap droplets</string>
+    <string name="pref_intro_title">Launch intro animation</string>
+    <string name="pref_intro_summary">Flat single-color NewTUBE intro with concentric radiating N marks</string>
+    <string name="action_preview_intro">Preview launch intro</string>
+    <string name="pref_perf_tier_title">Visual effects tier</string>
 </resources>

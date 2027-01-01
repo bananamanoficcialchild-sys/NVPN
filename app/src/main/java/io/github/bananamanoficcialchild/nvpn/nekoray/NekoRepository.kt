@@ -195,6 +195,7 @@ object NekoRepository {
             put("directDns", cs.directDns)
             put("urlTestUrl", cs.urlTestUrl)
             put("shieldAllImportedWithAntiDpi", cs.shieldAllImportedWithAntiDpi)
+            put("turboLowLatency", cs.turboLowLatency)
         })
         return root.toString(2)
     }
@@ -314,7 +315,8 @@ object NekoRepository {
                     remoteDns = csObj.optString("remoteDns", "https://94.140.14.14/dns-query"),
                     directDns = csObj.optString("directDns", "https://8.8.8.8/dns-query"),
                     urlTestUrl = csObj.optString("urlTestUrl", "https://www.gstatic.com/generate_204"),
-                    shieldAllImportedWithAntiDpi = csObj.optBoolean("shieldAllImportedWithAntiDpi", false)
+                    shieldAllImportedWithAntiDpi = csObj.optBoolean("shieldAllImportedWithAntiDpi", false),
+                    turboLowLatency = csObj.optBoolean("turboLowLatency", true)
                 )
             } else {
                 NekoCoreSettings()

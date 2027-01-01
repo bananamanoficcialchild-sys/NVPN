@@ -64,6 +64,8 @@ import io.github.bananamanoficcialchild.nvpn.core.NvpnStrategies
 import io.github.bananamanoficcialchild.nvpn.nekoray.NekoRepository
 import io.github.bananamanoficcialchild.nvpn.nekoray.ProfileType
 import io.github.bananamanoficcialchild.nvpn.ui.UiPrefsSnapshot
+import io.github.bananamanoficcialchild.nvpn.ui.components.NvpnBrandMark
+import io.github.bananamanoficcialchild.nvpn.ui.theme.LocalNvpnVisuals
 import io.github.bananamanoficcialchild.nvpn.update.UpdateManifestParser
 import io.github.bananamanoficcialchild.nvpn.vpn.NvpnState
 
@@ -83,6 +85,7 @@ fun HomeScreen(
     contentPadding: PaddingValues
 ) {
     val cs = MaterialTheme.colorScheme
+    val visuals = LocalNvpnVisuals.current
     val isConnected = vpnState.connectionState == NvpnState.ConnectionState.CONNECTED
     val isBusy = vpnState.connectionState == NvpnState.ConnectionState.CONNECTING ||
         vpnState.connectionState == NvpnState.ConnectionState.RELOADING
@@ -98,7 +101,7 @@ fun HomeScreen(
             isBusy -> cs.primary.copy(alpha = 0.7f)
             else -> cs.surfaceVariant
         },
-        animationSpec = tween(320),
+        animationSpec = tween(visuals.durationMs(1.0f), easing = visuals.easing()),
         label = "connect_btn_color"
     )
 
@@ -123,7 +126,7 @@ fun HomeScreen(
         ),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Header
+        // Header with minimalistic TUBR-style NVPN 'N' brand mark (NewTUBE 3D morph on tap)
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -133,17 +136,17 @@ fun HomeScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(cs.primary.copy(alpha = 0.16f)),
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(13.dp))
+                            .background(if (visuals.isDark) Color(0xFF1F1F26) else Color.White)
+                            .border(
+                                1.dp,
+                                cs.outline.copy(alpha = 0.35f),
+                                RoundedCornerShape(13.dp)
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Shield,
-                            contentDescription = null,
-                            tint = cs.primary,
-                            modifier = Modifier.size(24.dp)
-                        )
+                        NvpnBrandMark(size = 30.dp)
                     }
                     Spacer(Modifier.width(12.dp))
                     Column {
@@ -253,7 +256,10 @@ fun HomeScreen(
                     modifier = Modifier
                         .size(156.dp)
                         .clip(CircleShape)
-                        .background(buttonColor)
+                        .then(
+                            if (isConnected) Modifier.background(visuals.accentGradientBrush(cs.primary))
+                            else Modifier.background(buttonColor)
+                        )
                         .border(
                             width = 2.dp,
                             color = if (isConnected) cs.primary.copy(alpha = 0.85f) else cs.outline.copy(alpha = 0.4f),

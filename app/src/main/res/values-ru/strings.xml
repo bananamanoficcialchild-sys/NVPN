@@ -153,4 +153,25 @@
     <string name="pref_allow_lan_title">Доступ из локальной сети (LAN)</string>
     <string name="pref_allow_lan_summary">Открыть SOCKS5/HTTP прокси на 0.0.0.0:%1$d для устройств в Wi-Fi</string>
     <string name="pref_custom_dns_title">Настройки DNS sing-box и порта LAN</string>
+
+    <string name="action_auto_fastest_group">⚡ Авто-быстрый сервер (минимальный пинг)</string>
+    <string name="pref_turbo_low_latency_title">Турбо-режим (TCP Fast Open)</string>
+    <string name="pref_turbo_low_latency_summary">Включает TCP Fast Open и быстрый таймаут 4с на серверах для минимального отклика</string>
+    <string name="pref_glassiness_title">Прозрачность Liquid Glass</string>
+    <string name="pref_glassiness_summary">Влево — спокойное матовое стекло, вправо — полный эффект Liquid Glass</string>
+    <string name="pref_calm_frosted_title">Спокойный матовый вид</string>
+    <string name="pref_calm_frosted_summary">Уменьшить оптические блики для более спокойного интерфейса</string>
+    <string name="pref_ui_scale_title">Масштаб интерфейса</string>
+    <string name="pref_ui_scale_summary">Плотность элементов и текста (85%–115%)</string>
+    <string name="section_motion_effects">Анимации и эффекты</string>
+    <string name="pref_anim_style_title">Стиль анимаций</string>
+    <string name="pref_anim_style_summary">Меняет пружины, кривые и физику нижней панели по всему приложению</string>
+    <string name="pref_anim_strength_title">Сила анимаций</string>
+    <string name="pref_anim_strength_summary">Масштаб скорости анимаций и интенсивности волн (0%–150%)</string>
+    <string name="pref_ripples_title">Эффекты волн (Huygens)</string>
+    <string name="pref_ripples_summary">Плавные шлейфы при свайпах и круги от нажатий</string>
+    <string name="pref_intro_title">Анимация запуска</string>
+    <string name="pref_intro_summary">Минималистичная заставка NewTUBE с концентрическими логотипами N</string>
+    <string name="action_preview_intro">Просмотреть заставку</string>
+    <string name="pref_perf_tier_title">Уровень визуальных эффектов</string>
 </resources>

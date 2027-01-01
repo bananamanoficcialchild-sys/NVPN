@@ -21,6 +21,7 @@ enum class ProfileType(val badge: String, val key: String) {
     HTTP("HTTP", "http"),
     SSH("SSH", "ssh"),
     CHAIN("CHAIN", "chain"),
+    URLTEST_GROUP("AUTO-FAST", "urltest_group"),
     CUSTOM_OUTBOUND("JSON", "custom_outbound"),
     CUSTOM_CONFIG("CONFIG", "custom_config");
 
@@ -163,6 +164,7 @@ data class ProxyProfile(
         get() = when (type) {
             ProfileType.BUILTIN_ANTIDPI -> "127.0.0.1 · Zero-Server DPI Bypass"
             ProfileType.CHAIN -> "${chainIds.size} hops"
+            ProfileType.URLTEST_GROUP -> "Auto-fastest across ${chainIds.size} servers"
             ProfileType.CUSTOM_CONFIG -> "Full sing-box JSON"
             ProfileType.CUSTOM_OUTBOUND -> "Custom Outbound JSON"
             else -> if (server.isNotBlank()) "$server:$port" else type.badge
@@ -193,7 +195,8 @@ data class NekoCoreSettings(
     val remoteDns: String = "https://94.140.14.14/dns-query",
     val directDns: String = "https://8.8.8.8/dns-query",
     val urlTestUrl: String = "https://www.gstatic.com/generate_204",
-    val shieldAllImportedWithAntiDpi: Boolean = false
+    val shieldAllImportedWithAntiDpi: Boolean = false,
+    val turboLowLatency: Boolean = true
 )
 
 data class LiveConnectionInfo(

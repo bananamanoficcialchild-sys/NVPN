@@ -67,7 +67,15 @@ data class UiPrefsSnapshot(
     val accentPreset: NvpnPrefs.AccentPreset,
     val darkMode: NvpnPrefs.DarkModePref,
     val developerUpdates: Boolean,
-    val showSystemApps: Boolean
+    val showSystemApps: Boolean,
+    val glassiness: Float,
+    val calmFrostedLook: Boolean,
+    val animationStyle: NvpnPrefs.AnimationStyle,
+    val animationStrength: Float,
+    val ripplesEnabled: Boolean,
+    val introEnabled: Boolean,
+    val performanceTier: NvpnPrefs.PerformanceTier,
+    val uiScale: Float
 )
 
 class NvpnViewModel(application: Application) : AndroidViewModel(application) {
@@ -138,7 +146,15 @@ class NvpnViewModel(application: Application) : AndroidViewModel(application) {
         accentPreset = NvpnPrefs.getAccentPreset(appCtx),
         darkMode = NvpnPrefs.getDarkMode(appCtx),
         developerUpdates = NvpnPrefs.isDeveloperUpdatesEnabled(appCtx),
-        showSystemApps = NvpnPrefs.isShowSystemApps(appCtx)
+        showSystemApps = NvpnPrefs.isShowSystemApps(appCtx),
+        glassiness = NvpnPrefs.getGlassiness(appCtx),
+        calmFrostedLook = NvpnPrefs.isCalmFrostedLook(appCtx),
+        animationStyle = NvpnPrefs.getAnimationStyle(appCtx),
+        animationStrength = NvpnPrefs.getAnimationStrength(appCtx),
+        ripplesEnabled = NvpnPrefs.isRipplesEnabled(appCtx),
+        introEnabled = NvpnPrefs.isIntroEnabled(appCtx),
+        performanceTier = NvpnPrefs.getPerformanceTier(appCtx),
+        uiScale = NvpnPrefs.getUiScale(appCtx)
     )
 
     private fun updateStore(transform: (NekoRepository.StoreSnapshot) -> NekoRepository.StoreSnapshot): NekoRepository.StoreSnapshot {
@@ -745,6 +761,81 @@ class NvpnViewModel(application: Application) : AndroidViewModel(application) {
     fun setDeveloperUpdates(enabled: Boolean) {
         NvpnPrefs.setDeveloperUpdatesEnabled(appCtx, enabled)
         _prefs.value = loadPrefs()
+    }
+
+    fun setGlassiness(value: Float) {
+        NvpnPrefs.setGlassiness(appCtx, value)
+        _prefs.value = loadPrefs()
+    }
+
+    fun setCalmFrostedLook(enabled: Boolean) {
+        NvpnPrefs.setCalmFrostedLook(appCtx, enabled)
+        _prefs.value = loadPrefs()
+    }
+
+    fun setAnimationStyle(style: NvpnPrefs.AnimationStyle) {
+        NvpnPrefs.setAnimationStyle(appCtx, style)
+        _prefs.value = loadPrefs()
+    }
+
+    fun setAnimationStrength(value: Float) {
+        NvpnPrefs.setAnimationStrength(appCtx, value)
+        _prefs.value = loadPrefs()
+    }
+
+    fun setRipplesEnabled(enabled: Boolean) {
+        NvpnPrefs.setRipplesEnabled(appCtx, enabled)
+        _prefs.value = loadPrefs()
+    }
+
+    fun setIntroEnabled(enabled: Boolean) {
+        NvpnPrefs.setIntroEnabled(appCtx, enabled)
+        _prefs.value = loadPrefs()
+    }
+
+    fun setPerformanceTier(tier: NvpnPrefs.PerformanceTier) {
+        NvpnPrefs.setPerformanceTier(appCtx, tier)
+        _prefs.value = loadPrefs()
+    }
+
+    fun setUiScale(scale: Float) {
+        NvpnPrefs.setUiScale(appCtx, scale)
+        _prefs.value = loadPrefs()
+    }
+
+    /** Creates or updates a live sing-box `urltest` Auto-Fastest profile spanning all servers in [groupId]. */
+    fun createAutoFastestProfileForGroup(groupId: String) {
+        val snap = _nekoStore.value
+        val group = snap.groups.firstOrNull { it.id == groupId } ?: return
+        val members = snap.profiles.filter {
+            it.groupId == groupId &&
+                it.type != ProfileType.BUILTIN_ANTIDPI &&
+                it.type != ProfileType.CHAIN &&
+                it.type != ProfileType.URLTEST_GROUP &&
+                it.type != ProfileType.CUSTOM_CONFIG
+        }
+        if (members.size < 2) {
+            showToast("Need at least 2 servers in ${group.name} for Auto-Fastest")
+            return
+        }
+        val autoId = "autofast_${group.id}"
+        val autoProfile = ProxyProfile(
+            id = autoId,
+            groupId = group.id,
+            name = "⚡ ${group.name} · Auto-Fastest",
+            type = ProfileType.URLTEST_GROUP,
+            chainIds = members.map { it.id }
+        )
+        updateStore { s ->
+            val exists = s.profiles.any { it.id == autoId }
+            val next = if (exists) s.profiles.map { if (it.id == autoId) autoProfile else it }
+            else listOf(autoProfile) + s.profiles
+            s.copy(profiles = next, activeProfileId = autoId)
+        }
+        if (NvpnState.isConnectedOrConnecting()) {
+            NvpnVpnService.reloadVpnIfRunning(appCtx)
+        }
+        showToast("Auto-Fastest active across ${members.size} ${group.name} servers")
     }
 
     fun runDnsAndTtlDiagnostics() {

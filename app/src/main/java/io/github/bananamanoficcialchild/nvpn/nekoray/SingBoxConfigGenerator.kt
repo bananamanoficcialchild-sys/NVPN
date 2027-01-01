@@ -113,10 +113,10 @@ object SingBoxConfigGenerator {
 
         val baseDetour = if (useAntiDpiDetour) "nvpn-antidpi" else null
 
-        if (profile.type == ProfileType.CHAIN) {
-            appendChain(profile, options.allProfiles, options.coreSettings, baseDetour, outbounds, endpoints)
-        } else {
-            appendSingleProfile(
+        when (profile.type) {
+            ProfileType.CHAIN -> appendChain(profile, options.allProfiles, options.coreSettings, baseDetour, outbounds, endpoints)
+            ProfileType.URLTEST_GROUP -> appendUrlTestGroup(profile, options.allProfiles, options.coreSettings, baseDetour, outbounds, endpoints)
+            else -> appendSingleProfile(
                 profile = profile,
                 tag = "proxy",
                 detourTag = baseDetour,
@@ -262,6 +262,59 @@ object SingBoxConfigGenerator {
         }
     }
 
+    private fun appendUrlTestGroup(
+        groupProfile: ProxyProfile,
+        allProfiles: List<ProxyProfile>,
+        coreSettings: NekoCoreSettings,
+        baseDetour: String?,
+        outbounds: JSONArray,
+        endpoints: JSONArray
+    ) {
+        val members = groupProfile.chainIds.mapNotNull { id ->
+            allProfiles.firstOrNull {
+                it.id == id &&
+                    it.type != ProfileType.BUILTIN_ANTIDPI &&
+                    it.type != ProfileType.CHAIN &&
+                    it.type != ProfileType.URLTEST_GROUP &&
+                    it.type != ProfileType.CUSTOM_CONFIG
+            }
+        }
+        if (members.isEmpty()) {
+            throw IllegalArgumentException("Auto-Fastest group '${groupProfile.name}' has no valid servers")
+        }
+        val memberTags = JSONArray()
+        val tempOutbounds = mutableListOf<JSONObject>()
+        members.forEachIndexed { idx, member ->
+            val tag = "node-$idx"
+            memberTags.put(tag)
+            val det = if (baseDetour != null && supportsAntiDpiShield(member, allProfiles)) baseDetour else null
+            val bucket = JSONArray()
+            appendSingleProfile(
+                profile = member,
+                tag = tag,
+                detourTag = det,
+                coreSettings = coreSettings,
+                outbounds = bucket,
+                endpoints = endpoints
+            )
+            for (i in 0 until bucket.length()) {
+                tempOutbounds.add(bucket.getJSONObject(i))
+            }
+        }
+        outbounds.put(JSONObject().apply {
+            put("type", "urltest")
+            put("tag", "proxy")
+            put("outbounds", memberTags)
+            put("url", coreSettings.urlTestUrl.ifBlank { "https://www.gstatic.com/generate_204" })
+            put("interval", "3m")
+            put("tolerance", 40)
+            put("interrupt_exist_connections", false)
+        })
+        for (ob in tempOutbounds) {
+            outbounds.put(ob)
+        }
+    }
+
     private fun appendSingleProfile(
         profile: ProxyProfile,
         tag: String,
@@ -306,7 +359,23 @@ object SingBoxConfigGenerator {
         if (detourTag != null) {
             ob.put("detour", detourTag)
         }
+        if (coreSettings.turboLowLatency && isTcpDialerType(profile.type)) {
+            ob.put("tcp_fast_open", true)
+            ob.put("connect_timeout", "4s")
+        }
         outbounds.put(ob)
+    }
+
+    private fun isTcpDialerType(type: ProfileType): Boolean = when (type) {
+        ProfileType.VLESS,
+        ProfileType.VMESS,
+        ProfileType.TROJAN,
+        ProfileType.SHADOWSOCKS,
+        ProfileType.ANYTLS,
+        ProfileType.SOCKS,
+        ProfileType.HTTP,
+        ProfileType.SSH -> true
+        else -> false
     }
 
     private fun buildVlessOutbound(p: ProxyProfile, cs: NekoCoreSettings): JSONObject {
