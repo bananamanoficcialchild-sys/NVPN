@@ -68,7 +68,7 @@ class NewTubeWakeTrail {
     data class WakeNode(
         var x: Float,
         var y: Float,
-        val bornSec: Float,
+        var ageSec: Float,
         var vx: Float,
         var vy: Float,
         val width: Float,
@@ -78,7 +78,7 @@ class NewTubeWakeTrail {
     data class Drop(
         var x: Float,
         var y: Float,
-        val bornSec: Float,
+        var ageSec: Float,
         val strength: Float,
         var vx: Float,
         var vy: Float
@@ -93,19 +93,19 @@ class NewTubeWakeTrail {
     private var velX: Float = 0f
     private var velY: Float = 0f
 
-    fun pointerDown(x: Float, y: Float, nowSec: Float) {
+    fun pointerDown(x: Float, y: Float) {
         dragging = true
         lastX = x
         lastY = y
         velX = 0f
         velY = 0f
-        drops.add(Drop(x = x, y = y, bornSec = nowSec, strength = 1.0f, vx = 0f, vy = 0f))
+        drops.add(Drop(x = x, y = y, ageSec = 0f, strength = 1.0f, vx = 0f, vy = 0f))
         if (drops.size > MAX_DROPS) drops.removeAt(0)
-        nodes.add(WakeNode(x = x, y = y, bornSec = nowSec, vx = 0f, vy = 0f, width = 1.0f, head = true))
+        nodes.add(WakeNode(x = x, y = y, ageSec = 0f, vx = 0f, vy = 0f, width = 1.0f, head = true))
         if (nodes.size > MAX_NODES) nodes.removeAt(0)
     }
 
-    fun pointerMove(x: Float, y: Float, nowSec: Float, densityScale: Float) {
+    fun pointerMove(x: Float, y: Float, densityScale: Float) {
         if (!dragging) return
         val dx = x - lastX
         val dy = y - lastY
@@ -121,7 +121,7 @@ class NewTubeWakeTrail {
             WakeNode(
                 x = x,
                 y = y,
-                bornSec = nowSec,
+                ageSec = 0f,
                 vx = velX * 0.06f,
                 vy = velY * 0.06f,
                 width = min(1.6f, 0.8f + dist / (48f * densityScale)),
@@ -138,28 +138,30 @@ class NewTubeWakeTrail {
         for (n in nodes) n.head = false
     }
 
-    fun step(dtSec: Float, nowSec: Float) {
-        val dt = dtSec.coerceIn(0.001f, 0.05f)
+    fun step(dtSec: Float) {
+        val dt = dtSec.coerceIn(0.008f, 0.05f)
         val nodeDamp = 0.28f.pow(dt)
         val dropDamp = 0.20f.pow(dt)
 
         for (i in nodes.lastIndex downTo 0) {
             val n = nodes[i]
+            n.ageSec += dt
             n.x += n.vx * dt
             n.y += n.vy * dt
             n.vx *= nodeDamp
             n.vy *= nodeDamp
-            if ((nowSec - n.bornSec) > 1.65f) {
+            if (n.ageSec > 1.65f) {
                 nodes.removeAt(i)
             }
         }
         for (i in drops.lastIndex downTo 0) {
             val d = drops[i]
+            d.ageSec += dt
             d.x += d.vx * dt
             d.y += d.vy * dt
             d.vx *= dropDamp
             d.vy *= dropDamp
-            if ((nowSec - d.bornSec) > 1.80f) {
+            if (d.ageSec > 1.80f) {
                 drops.removeAt(i)
             }
         }
@@ -202,6 +204,7 @@ half4 main(float2 fragCoord) {
         float age = d.z;
         float radius = age * 290.0 * (0.7 + 0.3 * uStrength);
         float dr = dist - radius;
+        if (abs(dr) > 135.0) continue;
         float env = exp(-age * 2.2) * d.w * exp(-((dr / 42.0) * (dr / 42.0)));
         float osc = sin(dr * 0.145);
         totalWave += osc * env;
@@ -221,6 +224,7 @@ half4 main(float2 fragCoord) {
         float age = mix(a.z, b.z, t);
         float spread = 14.0 + age * 110.0;
         float ds = dist - spread;
+        if (abs(ds) > 95.0) continue;
         float env = exp(-age * 2.6) * mix(a.w, b.w, t) * exp(-((ds / 28.0) * (ds / 28.0)));
         float osc = sin(ds * 0.18);
         totalWave += osc * env * 0.55;
@@ -250,7 +254,7 @@ half4 main(float2 fragCoord) {
 /**
  * Cinematic GPU AGSL Edge-Lighting & Shockwave Shader for VPN Turn-On & Turn-Off!
  * uMode: 1.0 = Connecting chase, 2.0 = Turn-ON bottom->top dual sweep + radial shockwave,
- *        3.0 = Connected calm ambient edge shimmer, 4.0 = Turn-OFF top->bottom cool drain + inward ring.
+ *        3.0 = Connected calm ambient edge glow, 4.0 = Turn-OFF top->bottom cool drain + inward ring.
  */
 private const val VPN_EDGE_LIGHTING_AGSL = """
 uniform float2 uRes;
@@ -300,6 +304,7 @@ half4 main(float2 fragCoord) {
 
     if (uMode < 1.5) {
         // CONNECTING: dual luminous beams racing smoothly around the screen perimeter
+        if (d > 140.0 * uDensity) return half4(0.0);
         float width = 26.0 * uDensity;
         float rim = exp(-max(d, 0.0) / width);
         float core = exp(-max(d, 0.0) / (4.5 * uDensity));
@@ -328,11 +333,11 @@ half4 main(float2 fragCoord) {
         waveAlpha = ringEnv * (1.0 - pVal) * 0.42;
         col = mix(col, float3(1.0), core * 0.45 * trail);
     } else if (uMode < 3.5) {
-        // CONNECTED AMBIENT: ultra-subtle breathing edge aura
-        float breath = 0.65 + 0.35 * sin(uTime * 1.6);
-        float rim = exp(-max(d, 0.0) / (16.0 * uDensity));
+        // CONNECTED AMBIENT: subtle calm edge aura
+        if (d > 80.0 * uDensity) return half4(0.0);
+        float rim = exp(-max(d, 0.0) / (15.0 * uDensity));
         float core = exp(-max(d, 0.0) / (2.2 * uDensity));
-        edgeAlpha = (rim * 0.10 + core * 0.22) * breath;
+        edgeAlpha = rim * 0.11 + core * 0.24;
     } else {
         // TURN-OFF DRAIN: reverse sweep top -> bottom shifting to cool frosted silver + inward contraction
         float pVal = clamp(uProgress, 0.0, 1.0);
@@ -364,7 +369,7 @@ half4 main(float2 fragCoord) {
 
 /**
  * Full-screen Edge-Lighting overlay reacting live to VPN Connecting, Turn-ON lock-in surge,
- * Connected breathing aura, and Turn-OFF reverse cool-down drain.
+ * Connected calm ambient edge glow, and Turn-OFF reverse cool-down drain.
  */
 @Composable
 fun VpnEdgeLightingOverlay(
@@ -431,11 +436,17 @@ fun VpnEdgeLightingOverlay(
         else -> 0f
     }
 
-    LaunchedEffect(activeMode) {
-        if (activeMode <= 0f) return@LaunchedEffect
+    // Animate clock ONLY during active transitions (Connecting, Turn-ON burst, Turn-OFF burst)
+    // so steady Connected state consumes zero idle GPU/CPU frames!
+    val needsLiveClock = activeMode == 1f || activeMode == 2f || activeMode == 4f
+    LaunchedEffect(needsLiveClock) {
+        if (!needsLiveClock) return@LaunchedEffect
+        var lastNs = 0L
         while (true) {
             withFrameNanos { ns ->
-                continuousTime = (ns / 1_000_000_000.0 % 1000.0).toFloat()
+                val dt = if (lastNs == 0L) 0.016f else ((ns - lastNs) / 1_000_000_000.0).toFloat().coerceIn(0.008f, 0.05f)
+                lastNs = ns
+                continuousTime = (continuousTime + dt) % 1000f
             }
         }
     }
@@ -483,7 +494,7 @@ fun VpnEdgeLightingOverlay(
                 2 -> (1f - prog).coerceIn(0f, 1f) * 0.72f
                 4 -> (1f - prog).coerceIn(0f, 1f) * 0.55f
                 1 -> 0.45f + 0.25f * sin(tNow * 4f)
-                else -> 0.14f + 0.06f * sin(tNow * 1.6f)
+                else -> 0.16f
             }
             val edgeColor = if (activeMode.toInt() == 4) Color(0xFF94A3B8) else accent
             if (alpha > 0.01f) {
@@ -521,7 +532,7 @@ fun HuygensRippleOverlay(
     val dropBuf = remember { FloatArray(NewTubeWakeTrail.MAX_DROPS * 4) }
     val wakeBuf = remember { FloatArray(NewTubeWakeTrail.MAX_NODES * 4) }
     var activeTick by remember { mutableLongStateOf(0L) }
-    var nowSecState by remember { mutableFloatStateOf(0f) }
+    var frameSeq by remember { mutableLongStateOf(0L) }
 
     val runtimeShader = remember {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -544,14 +555,13 @@ fun HuygensRippleOverlay(
         var lastNs = 0L
         while (!wake.isIdle()) {
             withFrameNanos { frameNs ->
-                val nowSec = frameNs / 1_000_000_000f
-                val dt = if (lastNs == 0L) 0.016f else (frameNs - lastNs) / 1_000_000_000f
+                val dt = if (lastNs == 0L) 0.016f else ((frameNs - lastNs) / 1_000_000_000.0).toFloat()
                 lastNs = frameNs
-                wake.step(dt, nowSec)
-                nowSecState = nowSec
+                wake.step(dt)
+                frameSeq++
             }
         }
-        nowSecState = 0f
+        frameSeq = 0L
     }
 
     Box(
@@ -562,17 +572,14 @@ fun HuygensRippleOverlay(
                 awaitPointerEventScope {
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
-                        val nowSec = System.nanoTime() / 1_000_000_000f
                         for (change in event.changes) {
                             val px = change.position.x / density
                             val py = change.position.y / density
                             if (change.pressed && !change.previousPressed) {
-                                wake.pointerDown(px, py, nowSec)
-                                nowSecState = nowSec
+                                wake.pointerDown(px, py)
                                 activeTick++
                             } else if (change.pressed && change.position != change.previousPosition) {
-                                wake.pointerMove(px, py, nowSec, densityScale = 1f)
-                                nowSecState = nowSec
+                                wake.pointerMove(px, py, densityScale = 1f)
                                 activeTick++
                             } else if (!change.pressed && change.previousPressed) {
                                 wake.pointerUp()
@@ -584,8 +591,8 @@ fun HuygensRippleOverlay(
     ) {
         content()
 
-        val frameNow = nowSecState
-        if (enabled && frameNow > 0f && !wake.isIdle()) {
+        val seq = frameSeq
+        if (enabled && seq > 0L && !wake.isIdle()) {
             val accentColor = if (visuals.palette.preset == NvpnPrefs.AccentPreset.WALLPAPER) {
                 cs.primary
             } else {
@@ -600,7 +607,7 @@ fun HuygensRippleOverlay(
                         val d = wake.drops[i]
                         dropBuf[i * 4] = d.x
                         dropBuf[i * 4 + 1] = d.y
-                        dropBuf[i * 4 + 2] = (frameNow - d.bornSec).coerceAtLeast(0f)
+                        dropBuf[i * 4 + 2] = d.ageSec
                         dropBuf[i * 4 + 3] = d.strength
                     }
 
@@ -610,7 +617,7 @@ fun HuygensRippleOverlay(
                         val n = wake.nodes[i]
                         wakeBuf[i * 4] = n.x
                         wakeBuf[i * 4 + 1] = n.y
-                        wakeBuf[i * 4 + 2] = (frameNow - n.bornSec).coerceAtLeast(0f)
+                        wakeBuf[i * 4 + 2] = n.ageSec
                         wakeBuf[i * 4 + 3] = n.width
                     }
 
@@ -635,7 +642,7 @@ fun HuygensRippleOverlay(
                         blue = baseTint.blue * 0.68f + accentColor.blue * 0.32f
                     )
                     for (d in wake.drops) {
-                        val age = (frameNow - d.bornSec).coerceAtLeast(0f)
+                        val age = d.ageSec
                         val radius = age * 290f * density * (0.7f + 0.3f * visuals.animationStrength)
                         val alpha = (exp(-age * 2.2f) * d.strength * 0.34f * gScale).coerceIn(0f, 0.36f)
                         if (alpha > 0.008f) {
@@ -650,7 +657,7 @@ fun HuygensRippleOverlay(
                     for (i in 1 until wake.nodes.size) {
                         val a = wake.nodes[i - 1]
                         val b = wake.nodes[i]
-                        val age = ((frameNow - a.bornSec) + (frameNow - b.bornSec)) * 0.5f
+                        val age = (a.ageSec + b.ageSec) * 0.5f
                         val alpha = (exp(-age * 2.6f) * b.width * 0.22f * gScale).coerceIn(0f, 0.28f)
                         if (alpha > 0.008f) {
                             drawLine(

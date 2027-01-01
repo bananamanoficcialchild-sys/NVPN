@@ -148,19 +148,18 @@ fun HomeScreen(
         label = "connect_btn_color"
     )
 
-    val inf = rememberInfiniteTransition(label = "orb_anim")
-    val spinAngle by inf.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(1400, easing = LinearEasing)),
-        label = "orb_spin"
-    )
-    val haloBreath by inf.animateFloat(
-        initialValue = 1.0f,
-        targetValue = 1.18f,
-        animationSpec = infiniteRepeatable(tween(2000, easing = LinearEasing), RepeatMode.Reverse),
-        label = "orb_breath"
-    )
+    val spinAngle = if (isBusy) {
+        val inf = rememberInfiniteTransition(label = "orb_busy_anim")
+        inf.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(tween(1400, easing = LinearEasing)),
+            label = "orb_spin"
+        ).value
+    } else {
+        0f
+    }
+    val haloBreath = if (isConnected) 1.12f else 1.04f
 
     Column(
         modifier = Modifier

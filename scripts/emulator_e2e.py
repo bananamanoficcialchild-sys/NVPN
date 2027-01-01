@@ -34,9 +34,9 @@ FATAL_PATTERNS = [
 ]
 
 
-def adb(*args, check=True):
+def adb(*args, check=True, timeout=35):
     cmd = ["adb", *args]
-    res = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    res = subprocess.run(cmd, capture_output=True, text=True, check=False, timeout=timeout)
     if check and res.returncode != 0:
         raise RuntimeError(
             f"Command failed ({res.returncode}): {' '.join(cmd)}\nstdout: {res.stdout}\nstderr: {res.stderr}"
@@ -57,19 +57,24 @@ def check_logcat_clean(pkg, stage):
                     continue
                 bad.append(ctx)
     if bad:
-        print(f"=== LOGCAT ERRORS AT STAGE: {stage} ===")
+        print(f"=== LOGCAT ERRORS AT STAGE: {stage} ===", flush=True)
         for b in bad[:5]:
-            print(b)
-            print("---")
+            print(b, flush=True)
+            print("---", flush=True)
         raise AssertionError(f"Crash/linkage error detected in logcat at stage: {stage}")
-    print(f"[OK] logcat clean at stage: {stage}")
+    print(f"[OK] logcat clean at stage: {stage}", flush=True)
 
 
 def dump_ui():
     last_err = None
     for _ in range(4):
         adb("shell", "rm", "-f", "/sdcard/window_dump.xml", check=False)
-        adb("shell", "uiautomator", "dump", "/sdcard/window_dump.xml", check=False)
+        try:
+            adb("shell", "uiautomator", "dump", "/sdcard/window_dump.xml", check=False, timeout=20)
+        except subprocess.TimeoutExpired as e:
+            last_err = e
+            time.sleep(0.8)
+            continue
         cat_res = adb("shell", "cat", "/sdcard/window_dump.xml", check=False)
         xml_text = (cat_res.stdout or "").strip()
         if cat_res.returncode == 0 and xml_text.startswith("<"):
@@ -142,10 +147,11 @@ def main():
     pkg = args.pkg
     main_act = f"{pkg}/.ui.MainActivity"
 
-    print(f"=== NVPN Dual-Engine Emulator E2E ({args.apk}, pkg={pkg}) ===")
-    adb("wait-for-device")
-    adb("root", check=False)
-    time.sleep(1)
+    print(f"=== NVPN Dual-Engine Emulator E2E ({args.apk}, pkg={pkg}) ===", flush=True)
+    adb("wait-for-device", timeout=60)
+    adb("root", check=False, timeout=20)
+    time.sleep(2)
+    adb("wait-for-device", timeout=60)
     adb("shell", "wm", "dismiss-keyguard", check=False)
     adb("shell", "input", "keyevent", "82", check=False)
     adb("logcat", "-c")
@@ -204,7 +210,7 @@ def main():
     time.sleep(2.0)
     # Perform a drag swipe to actively exercise the live Android 13 AGSL Huygens V-wake ripple shader!
     adb("shell", "input", "swipe", "250", "800", "750", "500", "350")
-    time.sleep(1.0)
+    time.sleep(2.2)
     check_logcat_clean(pkg, "settings tab + AGSL ripple swipe")
     set_root = dump_ui()
     set_texts = find_all_texts(set_root)
