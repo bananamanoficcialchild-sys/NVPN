@@ -17,6 +17,7 @@ End-to-end Android Emulator verification for NVPN v2.0.0:
 """
 import argparse
 import re
+import shlex
 import subprocess
 import time
 import xml.etree.ElementTree as ET
@@ -249,7 +250,7 @@ def main():
         "?encryption=none&security=reality&sni=www.microsoft.com&fp=chrome"
         "&pbk=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&sid=abcd1234#MavixE2E"
     )
-    adb("shell", "am", "start", "-W", "-a", "android.intent.action.VIEW", "-d", test_uri, pkg)
+    adb("shell", f"am start -W -a android.intent.action.VIEW -d {shlex.quote(test_uri)} -p {shlex.quote(pkg)}")
     time.sleep(3.0)
     check_logcat_clean(pkg, "deep-link import")
     prof_ui = dump_ui()
