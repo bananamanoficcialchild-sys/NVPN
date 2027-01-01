@@ -367,6 +367,23 @@ half4 main(float2 fragCoord) {
 }
 """
 
+private fun isHardwareAgslSafe(): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
+    val hw = (Build.HARDWARE ?: "").lowercase()
+    val fp = (Build.FINGERPRINT ?: "").lowercase()
+    val model = (Build.MODEL ?: "").lowercase()
+    val product = (Build.PRODUCT ?: "").lowercase()
+    val isEmulator = hw.contains("ranchu") ||
+        hw.contains("goldfish") ||
+        fp.startsWith("generic") ||
+        fp.startsWith("unknown") ||
+        model.contains("emulator") ||
+        model.contains("android sdk built for") ||
+        product.contains("sdk_gphone") ||
+        product.contains("emulator")
+    return !isEmulator
+}
+
 /**
  * Full-screen Edge-Lighting overlay reacting live to VPN Connecting, Turn-ON lock-in surge,
  * Connected calm ambient edge glow, and Turn-OFF reverse cool-down drain.
@@ -454,7 +471,7 @@ fun VpnEdgeLightingOverlay(
     if (activeMode <= 0f) return
 
     val edgeShader = remember {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        if (isHardwareAgslSafe()) {
             try {
                 RuntimeShader(VPN_EDGE_LIGHTING_AGSL)
             } catch (_: Throwable) {
@@ -483,28 +500,84 @@ fun VpnEdgeLightingOverlay(
             edgeShader.setFloatUniform("uIsGoogle", if (visuals.palette.isGoogleGradient) 1f else 0f)
             drawRect(brush = ShaderBrush(edgeShader), size = size)
         } else {
-            // API 26-32 Canvas edge-lighting fallback
-            val strokeW = when (activeMode.toInt()) {
-                2 -> 18.dp.toPx() * (1f - prog * 0.6f)
-                4 -> 14.dp.toPx() * (1f - prog)
-                1 -> 12.dp.toPx()
-                else -> 6.dp.toPx()
-            }
-            val alpha = when (activeMode.toInt()) {
-                2 -> (1f - prog).coerceIn(0f, 1f) * 0.72f
-                4 -> (1f - prog).coerceIn(0f, 1f) * 0.55f
-                1 -> 0.45f + 0.25f * sin(tNow * 4f)
-                else -> 0.16f
-            }
-            val edgeColor = if (activeMode.toInt() == 4) Color(0xFF94A3B8) else accent
-            if (alpha > 0.01f) {
-                drawRoundRect(
-                    color = edgeColor.copy(alpha = alpha),
-                    topLeft = Offset.Zero,
-                    size = size,
-                    cornerRadius = CornerRadius(32.dp.toPx(), 32.dp.toPx()),
-                    style = Stroke(width = strokeW)
-                )
+            // Multi-layer luminous edge-lighting + shockwave fallback (API 26-32 & software GPUs)
+            val corner = CornerRadius(32.dp.toPx(), 32.dp.toPx())
+            val center = Offset(size.width / 2f, size.height / 2f)
+            val maxR = hypot(center.x, center.y)
+            when (activeMode.toInt()) {
+                1 -> {
+                    val pulse = 0.40f + 0.25f * sin(tNow * 4f)
+                    drawRoundRect(
+                        color = accent.copy(alpha = pulse * 0.45f),
+                        topLeft = Offset.Zero,
+                        size = size,
+                        cornerRadius = corner,
+                        style = Stroke(width = 18.dp.toPx())
+                    )
+                    drawRoundRect(
+                        color = bright.copy(alpha = pulse * 0.85f),
+                        topLeft = Offset.Zero,
+                        size = size,
+                        cornerRadius = corner,
+                        style = Stroke(width = 5.dp.toPx())
+                    )
+                }
+                2 -> {
+                    val fade = (1f - prog).coerceIn(0f, 1f)
+                    drawRoundRect(
+                        color = accent.copy(alpha = fade * 0.45f),
+                        topLeft = Offset.Zero,
+                        size = size,
+                        cornerRadius = corner,
+                        style = Stroke(width = 24.dp.toPx() * (0.5f + 0.5f * fade))
+                    )
+                    drawRoundRect(
+                        color = bright.copy(alpha = fade * 0.85f),
+                        topLeft = Offset.Zero,
+                        size = size,
+                        cornerRadius = corner,
+                        style = Stroke(width = 6.dp.toPx())
+                    )
+                    drawCircle(
+                        color = bright.copy(alpha = fade * 0.42f),
+                        radius = (1f - (1f - prog).pow(2.4f)) * maxR * 1.1f,
+                        center = center,
+                        style = Stroke(width = 14.dp.toPx() * fade.coerceAtLeast(0.15f))
+                    )
+                }
+                3 -> {
+                    drawRoundRect(
+                        color = accent.copy(alpha = 0.14f),
+                        topLeft = Offset.Zero,
+                        size = size,
+                        cornerRadius = corner,
+                        style = Stroke(width = 10.dp.toPx())
+                    )
+                    drawRoundRect(
+                        color = bright.copy(alpha = 0.22f),
+                        topLeft = Offset.Zero,
+                        size = size,
+                        cornerRadius = corner,
+                        style = Stroke(width = 2.5.dp.toPx())
+                    )
+                }
+                4 -> {
+                    val fade = (1f - prog).coerceIn(0f, 1f)
+                    val coolSilver = Color(0xFF94A3B8)
+                    drawRoundRect(
+                        color = coolSilver.copy(alpha = fade * 0.55f),
+                        topLeft = Offset.Zero,
+                        size = size,
+                        cornerRadius = corner,
+                        style = Stroke(width = 16.dp.toPx() * fade.coerceAtLeast(0.2f))
+                    )
+                    drawCircle(
+                        color = coolSilver.copy(alpha = sin(prog * PI).toFloat() * 0.30f),
+                        radius = (1f - prog) * maxR * 0.9f,
+                        center = center,
+                        style = Stroke(width = 10.dp.toPx())
+                    )
+                }
             }
         }
     }
@@ -535,7 +608,7 @@ fun HuygensRippleOverlay(
     var frameSeq by remember { mutableLongStateOf(0L) }
 
     val runtimeShader = remember {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        if (isHardwareAgslSafe()) {
             try {
                 RuntimeShader(NEWTUBE_RIPPLE_AGSL)
             } catch (_: Throwable) {
@@ -652,6 +725,14 @@ fun HuygensRippleOverlay(
                                 center = Offset(d.x * density, d.y * density),
                                 style = Stroke(width = 16f * density)
                             )
+                            if (radius > 28f * density) {
+                                drawCircle(
+                                    color = waveCol.copy(alpha = alpha * 0.45f),
+                                    radius = radius - 22f * density,
+                                    center = Offset(d.x * density, d.y * density),
+                                    style = Stroke(width = 7f * density)
+                                )
+                            }
                         }
                     }
                     for (i in 1 until wake.nodes.size) {
