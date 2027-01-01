@@ -197,16 +197,30 @@ def main():
     check_logcat_clean(pkg, "routing subtab")
     print("[OK] Apps + Exclude Russian Apps preset + Routing subtab verified.")
 
-    print("[4/8] Opening Settings tab and verifying Top 5 strategies...")
+    print("[4/8] Opening Settings tab, verifying clean categories, drill-down subpages & AGSL ripples...")
     settings_tab = find_node(dump_ui(), "Settings")
     assert settings_tab is not None, "Could not find Settings tab"
     tap_node(settings_tab)
     time.sleep(2.0)
-    check_logcat_clean(pkg, "settings tab")
+    # Perform a drag swipe to actively exercise the live Android 13 AGSL Huygens V-wake ripple shader!
+    adb("shell", "input", "swipe", "250", "800", "750", "500", "350")
+    time.sleep(1.0)
+    check_logcat_clean(pkg, "settings tab + AGSL ripple swipe")
     set_root = dump_ui()
     set_texts = find_all_texts(set_root)
-    assert any("Dense Step Split 1:8:1" in t for t in set_texts), f"Missing default #1 strategy! Visible: {set_texts[:30]}"
-    print("[OK] Top 5 verified Russian cellular strategies displayed cleanly.")
+    assert any("Dense Step Split 1:8:1" in t for t in set_texts), f"Missing default #1 strategy summary in Settings! Visible: {set_texts[:30]}"
+    # Drill into Appearance subpage and verify all NewTUBE theme pills render cleanly
+    app_row = find_node(set_root, "Appearance")
+    assert app_row is not None, f"Missing Appearance category in Settings! Visible: {set_texts[:30]}"
+    tap_node(app_row)
+    time.sleep(1.5)
+    check_logcat_clean(pkg, "appearance subpage")
+    app_sub_texts = find_all_texts(dump_ui())
+    assert any("Google" in t for t in app_sub_texts) and any("Gold" in t for t in app_sub_texts), f"Expected NewTUBE theme pills! Visible: {app_sub_texts[:30]}"
+    adb("shell", "input", "keyevent", "4")  # Back to Settings root
+    time.sleep(1.0)
+    check_logcat_clean(pkg, "settings back")
+    print("[OK] Clean categorized Settings, Appearance themes, and live AGSL Huygens ripples verified.")
 
     print("[5/8] Returning to Home and connecting Built-in Anti-DPI VpnService...")
     home_tab = find_node(set_root, "Home")

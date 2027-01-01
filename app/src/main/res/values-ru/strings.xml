@@ -174,4 +174,9 @@
     <string name="pref_intro_summary">Минималистичная заставка NewTUBE с концентрическими логотипами N</string>
     <string name="action_preview_intro">Просмотреть заставку</string>
     <string name="pref_perf_tier_title">Уровень визуальных эффектов</string>
+
+    <string name="settings_search_hint">Поиск настроек…</string>
+    <string name="settings_group_look_feel">Внешний вид</string>
+    <string name="settings_group_tunnel">Туннель и ядро</string>
+    <string name="settings_group_app">Приложение</string>
 </resources>

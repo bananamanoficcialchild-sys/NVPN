@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Release tag to publish (e.g. v2.1.0)'
+        description: 'Release tag to publish (e.g. v2.2.0)'
         required: true
-        default: 'v2.1.0'
+        default: 'v2.2.0'
       developer_only:
         description: 'Publish under package.developer opt-in channel instead of public latest'
         type: boolean

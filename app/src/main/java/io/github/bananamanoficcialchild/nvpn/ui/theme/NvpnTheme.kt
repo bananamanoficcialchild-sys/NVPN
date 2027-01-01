@@ -186,13 +186,13 @@ fun NvpnTheme(
     ) {
         if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     } else if (isDark) {
-        // Exact NewTUBE Dark tokens (#141417 bg, #1B1B20 card, #26262C surface-2)
+        // Exact NewTUBE Dark tokens (tokens.css + themes.js: --accent = primary, --accent-bright = bright)
         darkColorScheme(
-            primary = palette.bright,
-            onPrimary = if (palette.isGold) Color(0xFF1C1506) else Color.White,
+            primary = palette.primary,
+            onPrimary = Color.White,
             primaryContainer = palette.primary.copy(alpha = 0.24f),
             onPrimaryContainer = palette.bright,
-            secondary = palette.primary,
+            secondary = palette.bright,
             background = Color(0xFF141417),
             onBackground = Color(0xFFF4F4F6),
             surface = Color(0xFF1B1B20),
