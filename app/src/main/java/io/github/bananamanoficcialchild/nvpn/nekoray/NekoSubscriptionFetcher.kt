@@ -47,7 +47,7 @@ object NekoSubscriptionFetcher {
                 client.newCall(req).execute().use { resp ->
                     if (!resp.isSuccessful) {
                         lastError = IllegalStateException("Subscription HTTP ${resp.code}")
-                        continue
+                        return@use
                     }
                     val body = resp.body?.string().orEmpty()
                     val parsed = NekoUriParser.parseAny(body, groupId)
