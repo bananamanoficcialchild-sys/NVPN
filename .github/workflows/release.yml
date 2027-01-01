@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Release tag to publish (e.g. v2.2.0)'
+        description: 'Release tag to publish (e.g. v2.3.0)'
         required: true
-        default: 'v2.2.0'
+        default: 'v2.3.0'
       developer_only:
         description: 'Publish under package.developer opt-in channel instead of public latest'
         type: boolean
@@ -172,11 +172,11 @@ jobs:
               ver: {
                   "versionCode": ver_code,
                   "changelog": [
-                      "New minimalistic TUBR-style bold rounded 'N' logo & matching Quick Settings / notification icon.",
-                      "All 9 NewTUBE themes (NewTUBE Crimson, Gold, Purple, Ocean, Emerald, Rose, Sunset, Material You, and Google 4-color gradient) with exact NewTUBE dark/light tokens.",
-                      "Full NewTUBE Appearance & Motion suite: Liquid Glassiness slider, Calm Frosted Look, UI Scale (85%–115%), 5 Animation Styles (Liquid Glass, Silky, Snappy, Playful, Minimal), Animation Strength (0%–150%), Huygens V-wake drag/tap ripples, flat single-color Launch Intro with concentric N rings + Preview button, and Visual Effects Tier.",
-                      "Upgraded floating Liquid Glass bottom bar with NewTUBE's 3D convex sliding glass droplet active indicator & animated tab transitions.",
-                      "Low-Latency Turbo Mode (TCP Fast Open + 4s fast failover) & one-tap 'Auto-Fastest' (sing-box urltest) per subscription group to automatically route through the least-congested Mavix/VPN node."
+                      "Zero-clutter UI across the entire app: Settings organized into crisp drill-down subcategories (Appearance, Motion, Anti-DPI, VPN Core, Network, Updates) with zero extra text walls, plus decluttered Home, Profiles, Apps, and Routing screens.",
+                      "Exact TUBR concentric radiating launch intro animation ported verbatim with NVPN's bold rounded 'N' (including Gold & Google 4-color gradient modes and dyadic ray spacing).",
+                      "Full-screen GPU AGSL VPN Edge-Lighting & Shockwave animations: dual racing perimeter beams while connecting, symmetrical bottom-to-top turn-ON surge + radial shockwave + power orb lock-in burst, subtle breathing aura while connected, and cool silver top-to-bottom turn-OFF drain + inward contraction.",
+                      "Exact NewTUBE GPU AGSL Huygens V-wake drag/tap ripples, exact 9 NewTUBE themes, and exact sliding Liquid Glass 3D convex droplet bottom bar.",
+                      "Dual-Engine Anti-DPI (libciadpi.so) + Multi-Protocol VPN (sing-box 1.14.13) with Low-Latency Turbo Mode & Auto-Fastest urltest."
                   ]
               }
           }
@@ -191,7 +191,7 @@ jobs:
       - name: Publish GitHub Release (arm64-v8a + universal + nvpn.json, zero .idsig)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ github.event.inputs.release_tag || 'v2.1.0' }}
+          RELEASE_TAG: ${{ github.event.inputs.release_tag || 'v2.3.0' }}
           DEVELOPER_ONLY: ${{ github.event.inputs.developer_only || 'false' }}
           NVPN_VER: ${{ env.NVPN_VER }}
           KEYSTORE_SHA256: ${{ env.KEYSTORE_SHA256 }}
@@ -208,16 +208,22 @@ jobs:
           fi
 
           NOTES="$(cat <<EOF
-          ### NVPN \`$VER\` — Minimalistic TUBR-Style Logo, Full NewTUBE Themes & Motion, + Dual-Engine Anti-DPI & Multi-Protocol VPN
-          - **Minimalistic TUBR-Style Logo:** Clean plain white background with a mathematically uniform rounded bold **"N"** letterform + matching Quick Settings tile & monochrome Android 13+ themed icon.
-          - **Every NewTUBE Theme & Appearance Setting:**
-            - All **9 NewTUBE themes**: **NewTUBE**, **Gold**, **Purple**, **Ocean**, **Emerald**, **Rose**, **Sunset**, **Material You (Wallpaper)**, and **Google** (4-color gradient) with exact NewTUBE dark/light tokens.
-            - **Liquid Glassiness** slider (\`0%–100%\`), **Calm Frosted Look**, **UI Scale** (\`85%–115%\`), **5 Animation Styles** (*Liquid Glass, Silky, Snappy, Playful, Minimal*), **Animation Strength** (\`0%–150%\`), **Huygens V-wake drag & tap ripples**, **Launch Intro** (concentric radiating \`N\` rings + Preview button), and **Visual Effects Tier** (*Auto / Ultra / High / Balanced / Lite*).
-            - **NewTUBE Sliding Liquid Glass Bottom Bar:** 3D convex glass droplet active indicator + animated tab transitions + non-blocking scan progress fill.
+          ### NVPN \`$VER\` — Zero-Clutter Subcategorized Settings, Exact TUBR \`N\` Intro & GPU AGSL VPN Edge-Lighting
+          - **Zero-Clutter App & Subcategorized Settings:**
+            - Settings cleanly organized into 3 calm groups and 6 focused drill-down subcategories (**Appearance**, **Motion**, **Anti-DPI**, **VPN Core**, **Network**, **Updates**) with instant search and zero redundant descriptions or technical clutter.
+            - Ultra-clean **Home**, **Profiles** (tidy per-row overflow menu), **Apps**, and **Routing** screens.
+          - **Exact TUBR Launch Intro (with \`N\`):**
+            - Verbatim port of TUBR's dyadic concentric radiating launch intro (\`16→32→64→128→256\` rings, radial crest wave, outward rotation, Gold & Google 4-color gradient support) with NVPN's bold rounded **\`N\`**.
+          - **Cinematic GPU AGSL VPN Turn-ON & Turn-OFF Edge-Lighting:**
+            - **Connecting:** Dual luminous beams racing smoothly around the rounded screen bezel + orbital sweep around the Power Orb.
+            - **Turn-ON:** Symmetrical bottom-to-top dual perimeter edge-lighting surge colliding at the top + expanding radial shockwave + Power Orb bounce & lock-in ring.
+            - **Connected:** Subtle breathing edge aura.
+            - **Turn-OFF:** Reverse top-to-bottom perimeter drain shifting to cool frosted silver + gentle inward contraction ring.
+          - **Exact NewTUBE Ripples, Themes & Liquid Glass Bottom Bar:**
+            - Verbatim GPU AGSL Huygens V-wake drag/tap ripples, all 9 NewTUBE themes, and 3D convex sliding Liquid Glass bottom bar.
           - **Dual-Engine Anti-DPI + Multi-Protocol VPN (\`sing-box 1.14.13\` + \`libciadpi.so\`):**
-            - Built-in Zero-Server Anti-Block (Top 5 Russian cellular strategies) + full Mavix VPN / V2Ray / Clash / WireGuard / Hysteria2 / TUIC / Proxy Chains + Hybrid Anti-DPI Shielding.
-            - **Low-Latency Turbo Mode** (\`TCP Fast Open\` + \`4s\` fast failover) + one-tap **⚡ Auto-Fastest** (\`sing-box urltest\`) per subscription group to automatically route through the least-congested Mavix server.
-          - **Permanent Release Signing Key (SHA-256):** \`$KEYSTORE_SHA256\` (upgrades cleanly in-place over \`v1.0.0\` / \`v2.0.0\`).
+            - Built-in Zero-Server Anti-Block (Top 5 Russian cellular strategies) + Mavix VPN / V2Ray / Clash / WireGuard / Hysteria2 / TUIC / Proxy Chains + Low-Latency Turbo Mode & ⚡ Auto-Fastest.
+          - **Permanent Release Signing Key (SHA-256):** \`$KEYSTORE_SHA256\` (upgrades cleanly in-place over previous versions).
 
           ### Direct Downloads
           - **Most modern Android phones:** \`NVPN_${VER}_arm64-v8a.apk\`

@@ -163,24 +163,17 @@ fun ProfilesScreen(
     ) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                // Header + Action Buttons
+                // Clean minimal header
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.profiles_title),
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = stringResource(R.string.profiles_subtitle, nekoStore.profiles.size),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant
-                        )
-                    }
+                    Text(
+                        text = stringResource(R.string.nav_profiles),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold
+                    )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box {
                             IconButton(
@@ -223,8 +216,8 @@ fun ProfilesScreen(
 
                         FilledTonalButton(
                             onClick = { showImportDialog = true },
-                            shape = RoundedCornerShape(14.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            shape = RoundedCornerShape(999.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
                         ) {
                             Icon(Icons.Rounded.Add, null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))
@@ -269,7 +262,7 @@ fun ProfilesScreen(
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 }
 
-                // Group Chips (All, Built-in Anti-Block, Imported, Mavix / Subscriptions...)
+                // Group Chips
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -279,19 +272,17 @@ fun ProfilesScreen(
                     FilterChip(
                         selected = selectedGroupId == NvpnViewModel.GROUP_FILTER_ALL,
                         onClick = { onSelectGroup(NvpnViewModel.GROUP_FILTER_ALL) },
-                        label = { Text("${stringResource(R.string.group_all)} (${nekoStore.profiles.size})") }
+                        label = { Text(stringResource(R.string.group_all)) }
                     )
                     for (group in nekoStore.groups) {
-                        val count = nekoStore.profiles.count { it.groupId == group.id }
                         FilterChip(
                             selected = selectedGroupId == group.id,
                             onClick = { onSelectGroup(group.id) },
-                            label = { Text("${group.name} ($count)") }
+                            label = { Text(group.name) }
                         )
                     }
                 }
 
-                // Subscription Group Info Card (Mavix VPN / Marzban / 3X-UI traffic bar & expiry)
                 if (selectedGroup != null && selectedGroup.isSubscription) {
                     SubscriptionBannerCard(
                         group = selectedGroup,
@@ -301,44 +292,7 @@ fun ProfilesScreen(
                     )
                 }
 
-                // Quick Import Row (Paste Clipboard + Mavix/Sub URL + QR Scan)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = {
-                            val text = clipboard.getText()?.text.orEmpty()
-                            onImportClipboard(text)
-                        },
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
-                    ) {
-                        Icon(Icons.Rounded.ContentPaste, null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.action_import_clipboard), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp)
-                    }
-                    OutlinedButton(
-                        onClick = { showSubDialog = true },
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
-                    ) {
-                        Icon(Icons.Rounded.Link, null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.action_add_subscription), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp)
-                    }
-                    OutlinedButton(
-                        onClick = onScanQrCode,
-                        shape = RoundedCornerShape(14.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-                    ) {
-                        Icon(Icons.Rounded.QrCodeScanner, contentDescription = stringResource(R.string.action_scan_qr), modifier = Modifier.size(18.dp))
-                    }
-                }
-
-                if (nekoStore.profiles.size > 4) {
+                if (nekoStore.profiles.size > 6) {
                     OutlinedTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
@@ -352,7 +306,7 @@ fun ProfilesScreen(
                             }
                         },
                         singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(999.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -744,6 +698,7 @@ private fun ProfileCard(
     val isBuiltIn = profile.type == ProfileType.BUILTIN_ANTIDPI
     val shielded = supportsShield && (profile.shieldWithAntiDpi || globalShield)
     val borderColor = if (isActive) cs.primary else cs.outline.copy(alpha = 0.2f)
+    var menuOpen by remember { mutableStateOf(false) }
 
     Card(
         shape = RoundedCornerShape(18.dp),
@@ -755,88 +710,69 @@ private fun ProfileCard(
             .border(if (isActive) 1.5.dp else 1.dp, borderColor, RoundedCornerShape(18.dp))
             .clickable(onClick = onSelect)
     ) {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        BadgePill(text = profile.displayBadge, highlight = isActive || isBuiltIn)
-                        if (shielded) {
-                            BadgePill(text = "+ANTI-DPI", highlight = false)
-                        }
-                        if (isActive) {
-                            Icon(
-                                Icons.Rounded.CheckCircle,
-                                contentDescription = null,
-                                tint = cs.primary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    BadgePill(text = profile.displayBadge, highlight = isActive || isBuiltIn)
+                    if (shielded) {
+                        BadgePill(text = "SHIELD", highlight = false)
                     }
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = profile.name,
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = if (isActive) FontWeight.Bold else FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = profile.endpointLabel,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    if (isActive) {
+                        Icon(
+                            Icons.Rounded.CheckCircle,
+                            contentDescription = null,
+                            tint = cs.primary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
                 }
-
-                // Latency pill
-                LatencyBadge(pingMs = profile.lastPingMs, onClick = onPing)
+                Text(
+                    text = profile.name,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
 
+            LatencyBadge(pingMs = profile.lastPingMs, onClick = onPing)
+
             if (!isBuiltIn) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (supportsShield) {
-                        TextButton(
-                            onClick = onToggleShield,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                        ) {
-                            Icon(
-                                Icons.Rounded.Security,
-                                null,
-                                tint = if (shielded) cs.primary else cs.onSurfaceVariant,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                text = if (shielded) "Shield ON" else "Shield",
-                                fontSize = 11.sp,
-                                color = if (shielded) cs.primary else cs.onSurfaceVariant
+                Box {
+                    IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(34.dp)) {
+                        Icon(Icons.Rounded.MoreVert, contentDescription = null, modifier = Modifier.size(18.dp))
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        if (supportsShield) {
+                            DropdownMenuItem(
+                                text = { Text(if (shielded) "Anti-DPI Shield: ON" else "Anti-DPI Shield: OFF") },
+                                leadingIcon = { Icon(Icons.Rounded.Security, null) },
+                                onClick = { menuOpen = false; onToggleShield() }
                             )
                         }
-                    }
-                    IconButton(onClick = onShare, modifier = Modifier.size(34.dp)) {
-                        Icon(Icons.Rounded.QrCode2, contentDescription = "Share QR", modifier = Modifier.size(18.dp))
-                    }
-                    IconButton(onClick = onEdit, modifier = Modifier.size(34.dp)) {
-                        Icon(Icons.Rounded.Edit, contentDescription = "Edit", modifier = Modifier.size(18.dp))
-                    }
-                    IconButton(onClick = onDelete, modifier = Modifier.size(34.dp)) {
-                        Icon(Icons.Rounded.Delete, contentDescription = "Delete", tint = cs.error, modifier = Modifier.size(18.dp))
+                        DropdownMenuItem(
+                            text = { Text("Share QR") },
+                            leadingIcon = { Icon(Icons.Rounded.QrCode2, null) },
+                            onClick = { menuOpen = false; onShare() }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Edit") },
+                            leadingIcon = { Icon(Icons.Rounded.Edit, null) },
+                            onClick = { menuOpen = false; onEdit() }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.action_delete), color = cs.error) },
+                            leadingIcon = { Icon(Icons.Rounded.Delete, null, tint = cs.error) },
+                            onClick = { menuOpen = false; onDelete() }
+                        )
                     }
                 }
             }

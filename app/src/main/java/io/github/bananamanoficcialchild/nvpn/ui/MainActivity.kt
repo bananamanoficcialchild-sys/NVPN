@@ -49,6 +49,7 @@ import io.github.bananamanoficcialchild.nvpn.ui.components.HuygensRippleOverlay
 import io.github.bananamanoficcialchild.nvpn.ui.components.LiquidGlassNavBar
 import io.github.bananamanoficcialchild.nvpn.ui.components.NavTabItem
 import io.github.bananamanoficcialchild.nvpn.ui.components.NewTubeLaunchIntroOverlay
+import io.github.bananamanoficcialchild.nvpn.ui.components.VpnEdgeLightingOverlay
 import io.github.bananamanoficcialchild.nvpn.ui.screens.AppsAndRulesScreen
 import io.github.bananamanoficcialchild.nvpn.ui.screens.HomeScreen
 import io.github.bananamanoficcialchild.nvpn.ui.screens.ProfilesScreen
@@ -331,6 +332,10 @@ class MainActivity : ComponentActivity() {
                                 )
                             }
                         }
+
+                        VpnEdgeLightingOverlay(
+                            connectionState = vpnState.connectionState
+                        )
 
                         if (showIntro) {
                             NewTubeLaunchIntroOverlay(onFinished = { showIntro = false })

@@ -17,13 +17,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -41,6 +45,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.bananamanoficcialchild.nvpn.core.NvpnPrefs
 import io.github.bananamanoficcialchild.nvpn.ui.theme.LocalNvpnVisuals
+import io.github.bananamanoficcialchild.nvpn.vpn.NvpnState
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.cos
@@ -170,14 +175,7 @@ class NewTubeWakeTrail {
 }
 
 /**
- * Exact 1:1 AGSL port of NewTUBE's `glassShader.js` GPU fragment shader
- * (`NewTUBE/windows/src/renderer/gl/glassShader.js`).
- *
- * Uses identical wave constants:
- * - Tap drops: radius = age * 290 * (0.7 + 0.3 * strength), env = exp(-age*2.2) * exp(-((d-r)/42)^2), sin((d-r)*0.145)
- * - Huygens V-wake: spread = 14 + age * 110, env = exp(-age*2.6) * width * exp(-((d-s)/28)^2), sin((d-s)*0.18) * 0.55
- * - Optical specular: lightDir = normalize(-0.55, -0.82), pow(..., 3.0), baseTint mix(0.08/0.09/0.12, 1.0, dark)
- * - Chromatic rim split: col.r += rim * 0.08; col.b += rim * 0.12
+ * Exact 1:1 AGSL port of NewTUBE's `glassShader.js` GPU fragment shader.
  */
 private const val NEWTUBE_RIPPLE_AGSL = """
 uniform float2 uRes;
@@ -196,7 +194,6 @@ half4 main(float2 fragCoord) {
     float totalWave = 0.0;
     float2 grad = float2(0.0);
 
-    // Tap droplet expanding harmonic waves (exact glassShader.js)
     for (int i = 0; i < 6; i++) {
         if (float(i) >= uDropCount) break;
         float4 d = uDrops[i];
@@ -211,7 +208,6 @@ half4 main(float2 fragCoord) {
         grad += (diff / dist) * cos(dr * 0.145) * env;
     }
 
-    // Continuous Huygens V-wake ribbon along drag path (exact glassShader.js)
     for (int i = 1; i < 24; i++) {
         if (float(i) >= uWakeCount) break;
         float4 a = uWake[i - 1];
@@ -237,7 +233,6 @@ half4 main(float2 fragCoord) {
         return half4(0.0);
     }
 
-    // Optical specular & subtle chromatic rim highlight (exact glassShader.js)
     float2 lightDir = normalize(float2(-0.55, -0.82));
     float spec = pow(max(dot(normalize(grad + float2(0.0001)), lightDir), 0.0), 3.0);
     float3 baseTint = mix(float3(0.08, 0.09, 0.12), float3(1.0), uDark);
@@ -253,12 +248,259 @@ half4 main(float2 fragCoord) {
 """
 
 /**
+ * Cinematic GPU AGSL Edge-Lighting & Shockwave Shader for VPN Turn-On & Turn-Off!
+ * uMode: 1.0 = Connecting chase, 2.0 = Turn-ON bottom->top dual sweep + radial shockwave,
+ *        3.0 = Connected calm ambient edge shimmer, 4.0 = Turn-OFF top->bottom cool drain + inward ring.
+ */
+private const val VPN_EDGE_LIGHTING_AGSL = """
+uniform float2 uRes;
+uniform float uDensity;
+uniform float uTime;
+uniform float uProgress;
+uniform float uMode;
+uniform float uStrength;
+uniform float3 uAccent;
+uniform float3 uBright;
+uniform float uIsGoogle;
+
+float sdRoundRect(float2 p, float2 b, float r) {
+    float2 q = abs(p) - b + float2(r);
+    return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
+}
+
+float3 googleSpectrum(float t) {
+    float s = fract(t) * 4.0;
+    float3 c0 = float3(0.259, 0.522, 0.957); // #4285F4
+    float3 c1 = float3(0.918, 0.263, 0.208); // #EA4335
+    float3 c2 = float3(0.984, 0.737, 0.020); // #FBBC05
+    float3 c3 = float3(0.204, 0.659, 0.325); // #34A853
+    if (s < 1.0) return mix(c0, c1, s);
+    if (s < 2.0) return mix(c1, c2, s - 1.0);
+    if (s < 3.0) return mix(c2, c3, s - 2.0);
+    return mix(c3, c0, s - 3.0);
+}
+
+half4 main(float2 fragCoord) {
+    float2 halfRes = uRes * 0.5;
+    float2 p = fragCoord - halfRes;
+    float cornerR = 34.0 * uDensity;
+    float d = -sdRoundRect(p, halfRes, cornerR); // 0 at outer rounded edge, positive inward
+
+    float yNorm = 1.0 - clamp(fragCoord.y / max(uRes.y, 1.0), 0.0, 1.0); // 0=bottom, 1=top
+    float angle = atan(p.y, p.x); // -pi..pi
+    float angNorm = (angle + 3.14159265) / 6.2831853;
+
+    float3 col = mix(uAccent, uBright, 0.5 + 0.5 * sin(angNorm * 6.2831853 + uTime * 2.4));
+    if (uIsGoogle > 0.5) {
+        col = googleSpectrum(angNorm + uTime * 0.22);
+    }
+
+    float edgeAlpha = 0.0;
+    float waveAlpha = 0.0;
+
+    if (uMode < 1.5) {
+        // CONNECTING: dual luminous beams racing smoothly around the screen perimeter
+        float width = 26.0 * uDensity;
+        float rim = exp(-max(d, 0.0) / width);
+        float core = exp(-max(d, 0.0) / (4.5 * uDensity));
+        float beam1 = pow(0.5 + 0.5 * cos((angNorm - uTime * 0.65) * 6.2831853), 3.0);
+        float beam2 = pow(0.5 + 0.5 * cos((angNorm - uTime * 0.65 + 0.5) * 6.2831853), 3.0);
+        float sweep = 0.28 + 0.72 * max(beam1, beam2);
+        edgeAlpha = (rim * 0.42 + core * 0.65) * sweep;
+    } else if (uMode < 2.5) {
+        // TURN-ON SURGE: symmetrical dual sweep bottom -> top + top bloom + center shockwave
+        float pVal = clamp(uProgress, 0.0, 1.0);
+        float front = pVal * 1.38;
+        float trail = smoothstep(front - 0.55, front, yNorm) * (1.0 - smoothstep(front, front + 0.08, yNorm));
+        float fill = smoothstep(0.0, 0.35, pVal) * (1.0 - smoothstep(0.58, 1.0, pVal));
+        float width = (32.0 + 20.0 * trail) * uDensity;
+        float rim = exp(-max(d, 0.0) / width);
+        float core = exp(-max(d, 0.0) / (5.5 * uDensity));
+        float fadeOut = 1.0 - smoothstep(0.62, 1.0, pVal);
+        edgeAlpha = (rim * (0.48 * fill + 0.72 * trail) + core * (0.75 * fill + 0.95 * trail)) * fadeOut;
+
+        // Luminous shockwave expanding from center orb
+        float maxR = length(halfRes) * 1.15;
+        float rDist = length(p);
+        float waveR = (1.0 - pow(1.0 - pVal, 2.4)) * maxR;
+        float dr = rDist - waveR;
+        float ringEnv = exp(-((dr / (46.0 * uDensity)) * (dr / (46.0 * uDensity))));
+        waveAlpha = ringEnv * (1.0 - pVal) * 0.42;
+        col = mix(col, float3(1.0), core * 0.45 * trail);
+    } else if (uMode < 3.5) {
+        // CONNECTED AMBIENT: ultra-subtle breathing edge aura
+        float breath = 0.65 + 0.35 * sin(uTime * 1.6);
+        float rim = exp(-max(d, 0.0) / (16.0 * uDensity));
+        float core = exp(-max(d, 0.0) / (2.2 * uDensity));
+        edgeAlpha = (rim * 0.10 + core * 0.22) * breath;
+    } else {
+        // TURN-OFF DRAIN: reverse sweep top -> bottom shifting to cool frosted silver + inward contraction
+        float pVal = clamp(uProgress, 0.0, 1.0);
+        float invY = 1.0 - yNorm; // 0=top, 1=bottom
+        float front = pVal * 1.35;
+        float trail = smoothstep(front - 0.48, front, invY) * (1.0 - smoothstep(front, front + 0.08, invY));
+        float fade = 1.0 - smoothstep(0.55, 1.0, pVal);
+        float rim = exp(-max(d, 0.0) / (26.0 * uDensity));
+        float core = exp(-max(d, 0.0) / (4.0 * uDensity));
+        edgeAlpha = (rim * 0.42 + core * 0.65) * (0.35 + 0.65 * trail) * fade;
+
+        float3 coolSilver = float3(0.62, 0.72, 0.84);
+        col = mix(col, coolSilver, smoothstep(0.10, 0.75, pVal));
+
+        // Gentle inward contraction ring back into the power orb
+        float maxR = length(halfRes) * 0.92;
+        float rDist = length(p);
+        float waveR = (1.0 - pVal) * maxR;
+        float dr = rDist - waveR;
+        float ringEnv = exp(-((dr / (38.0 * uDensity)) * (dr / (38.0 * uDensity))));
+        waveAlpha = ringEnv * sin(pVal * 3.14159265) * 0.28;
+    }
+
+    float a = clamp((edgeAlpha + waveAlpha) * clamp(uStrength, 0.35, 1.35), 0.0, 0.82);
+    if (a < 0.004) return half4(0.0);
+    return half4(col * a, a);
+}
+"""
+
+/**
+ * Full-screen Edge-Lighting overlay reacting live to VPN Connecting, Turn-ON lock-in surge,
+ * Connected breathing aura, and Turn-OFF reverse cool-down drain.
+ */
+@Composable
+fun VpnEdgeLightingOverlay(
+    connectionState: NvpnState.ConnectionState,
+    modifier: Modifier = Modifier
+) {
+    val visuals = LocalNvpnVisuals.current
+    val cs = MaterialTheme.colorScheme
+    val density = LocalDensity.current.density
+
+    val enabled = visuals.animationStrength > 0.02f && visuals.performanceTier != NvpnPrefs.PerformanceTier.LITE
+
+    var prevState by remember { mutableStateOf(connectionState) }
+    var burstMode by remember { mutableIntStateOf(0) } // 0=none, 2=turn-on surge, 4=turn-off drain
+    val burstProgress = remember { Animatable(0f) }
+    var continuousTime by remember { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(connectionState, enabled) {
+        if (!enabled) {
+            prevState = connectionState
+            burstMode = 0
+            return@LaunchedEffect
+        }
+        val wasConnected = prevState == NvpnState.ConnectionState.CONNECTED
+        val isNowConnected = connectionState == NvpnState.ConnectionState.CONNECTED
+        val isNowDisconnected = connectionState == NvpnState.ConnectionState.DISCONNECTED
+        prevState = connectionState
+
+        if (!wasConnected && isNowConnected) {
+            burstMode = 2
+            burstProgress.snapTo(0f)
+            burstProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(
+                    durationMillis = (1350f * visuals.animationStrength.coerceIn(0.6f, 1.3f)).toInt(),
+                    easing = LinearEasing
+                )
+            )
+            burstMode = 0
+        } else if (wasConnected && isNowDisconnected) {
+            burstMode = 4
+            burstProgress.snapTo(0f)
+            burstProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(
+                    durationMillis = (1050f * visuals.animationStrength.coerceIn(0.6f, 1.3f)).toInt(),
+                    easing = LinearEasing
+                )
+            )
+            burstMode = 0
+        }
+    }
+
+    val isConnecting = connectionState == NvpnState.ConnectionState.CONNECTING ||
+        connectionState == NvpnState.ConnectionState.RELOADING
+    val isConnected = connectionState == NvpnState.ConnectionState.CONNECTED
+
+    val activeMode: Float = when {
+        !enabled -> 0f
+        burstMode == 2 -> 2f
+        burstMode == 4 -> 4f
+        isConnecting -> 1f
+        isConnected -> 3f
+        else -> 0f
+    }
+
+    LaunchedEffect(activeMode) {
+        if (activeMode <= 0f) return@LaunchedEffect
+        while (true) {
+            withFrameNanos { ns ->
+                continuousTime = (ns / 1_000_000_000.0 % 1000.0).toFloat()
+            }
+        }
+    }
+
+    if (activeMode <= 0f) return
+
+    val edgeShader = remember {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            try {
+                RuntimeShader(VPN_EDGE_LIGHTING_AGSL)
+            } catch (_: Throwable) {
+                null
+            }
+        } else {
+            null
+        }
+    }
+
+    val accent = if (visuals.palette.preset == NvpnPrefs.AccentPreset.WALLPAPER) cs.primary else visuals.palette.primary
+    val bright = if (visuals.palette.preset == NvpnPrefs.AccentPreset.WALLPAPER) cs.secondary else visuals.palette.bright
+    val tNow = continuousTime
+    val prog = burstProgress.value
+
+    Canvas(modifier = modifier.fillMaxSize()) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && edgeShader != null) {
+            edgeShader.setFloatUniform("uRes", size.width, size.height)
+            edgeShader.setFloatUniform("uDensity", density)
+            edgeShader.setFloatUniform("uTime", tNow)
+            edgeShader.setFloatUniform("uProgress", prog)
+            edgeShader.setFloatUniform("uMode", activeMode)
+            edgeShader.setFloatUniform("uStrength", visuals.animationStrength)
+            edgeShader.setFloatUniform("uAccent", accent.red, accent.green, accent.blue)
+            edgeShader.setFloatUniform("uBright", bright.red, bright.green, bright.blue)
+            edgeShader.setFloatUniform("uIsGoogle", if (visuals.palette.isGoogleGradient) 1f else 0f)
+            drawRect(brush = ShaderBrush(edgeShader), size = size)
+        } else {
+            // API 26-32 Canvas edge-lighting fallback
+            val strokeW = when (activeMode.toInt()) {
+                2 -> 18.dp.toPx() * (1f - prog * 0.6f)
+                4 -> 14.dp.toPx() * (1f - prog)
+                1 -> 12.dp.toPx()
+                else -> 6.dp.toPx()
+            }
+            val alpha = when (activeMode.toInt()) {
+                2 -> (1f - prog).coerceIn(0f, 1f) * 0.72f
+                4 -> (1f - prog).coerceIn(0f, 1f) * 0.55f
+                1 -> 0.45f + 0.25f * sin(tNow * 4f)
+                else -> 0.14f + 0.06f * sin(tNow * 1.6f)
+            }
+            val edgeColor = if (activeMode.toInt() == 4) Color(0xFF94A3B8) else accent
+            if (alpha > 0.01f) {
+                drawRoundRect(
+                    color = edgeColor.copy(alpha = alpha),
+                    topLeft = Offset.Zero,
+                    size = size,
+                    cornerRadius = CornerRadius(32.dp.toPx(), 32.dp.toPx()),
+                    style = Stroke(width = strokeW)
+                )
+            }
+        }
+    }
+}
+
+/**
  * Exact NewTUBE GPU Ripple & Huygens V-Wake Overlay.
- * - On Android 13+ (API 33+): executes the exact `glassShader.js` fragment shader on the GPU via
- *   `android.graphics.RuntimeShader` + `ShaderBrush` at native display refresh rate.
- * - On Android 8–12 (API 26–32): renders harmonic wave bands & continuous wake ribbons driven by
- *   the identical `NewTubeWakeTrail` physics solver.
- * Observes touches on `PointerEventPass.Initial` without intercepting clicks or scrolling.
  */
 @Composable
 fun HuygensRippleOverlay(
@@ -385,7 +627,6 @@ fun HuygensRippleOverlay(
 
                     drawRect(brush = ShaderBrush(runtimeShader), size = size)
                 } else {
-                    // API 26-32 fallback using identical NewTubeWakeTrail harmonic wave envelope
                     val gScale = visuals.glassiness * visuals.animationStrength
                     val baseTint = if (visuals.isDark) Color.White else Color(0xFF14161F)
                     val waveCol = Color(
@@ -459,10 +700,6 @@ fun DrawScope.drawNvpnLetterN(
     }
 }
 
-/**
- * Interactive NVPN minimalistic 'N' top-bar logo with NewTUBE's `logoMorph3D`
- * 3D Y-axis spin + pop animation on tap and live theme accent / Google 4-color gradient.
- */
 @Composable
 fun NvpnBrandMark(
     size: Dp = 36.dp,
@@ -513,40 +750,43 @@ fun NvpnBrandMark(
 }
 
 /**
- * Exact port of NewTUBE / TUBR's Launch Intro (`TubrLaunchLogoHelper.java` dyadic outward rays +
- * `IntroOverlay.js` flat single-color aesthetic) adapted with NVPN's bold rounded 'N' mark.
+ * Exact 1:1 port of TUBR's `TubrLaunchLogoHelper.java` (`drawHeroT` + `drawTinyTWave` +
+ * `resolveAccentColor` + dyadic `computeRayCount` + `outwardRotationDeg`), with NVPN's
+ * minimalistic 'N' replacing TUBR's 'T'!
  */
 @Composable
 fun NewTubeLaunchIntroOverlay(
     onFinished: () -> Unit
 ) {
     val visuals = LocalNvpnVisuals.current
-    val isDark = visuals.isDark
-    val isGold = visuals.palette.isGold
-    val isGoogle = visuals.palette.isGoogleGradient
+    val isLight = !visuals.isDark
+    val preset = visuals.palette.preset
+    val isGold = preset == NvpnPrefs.AccentPreset.GOLD
+    val isGoogle = preset == NvpnPrefs.AccentPreset.GOOGLE
+    val isCrimson = preset == NvpnPrefs.AccentPreset.CRIMSON
     val cs = MaterialTheme.colorScheme
 
     val bg = when {
-        isGold && isDark -> Color(0xFF1C1506)
+        isGold && !isLight -> Color(0xFF1C1506)
         isGold -> Color(0xFFFDF5E0)
-        isDark -> Color.Black
-        else -> Color.White
-    }
-    val fg = when {
-        isGold -> Color(0xFFC5962B)
-        isDark -> Color.White
+        isLight -> Color.White
         else -> Color.Black
     }
-    val heroBrush = if (isGoogle) visuals.accentGradientBrush(cs.primary) else null
 
-    val progress = remember { Animatable(0f) }
-    val rayScale = when (visuals.performanceTier) {
-        NvpnPrefs.PerformanceTier.LITE -> 0.75f
-        else -> 1.0f
+    val accentSrc = if (preset == NvpnPrefs.AccentPreset.WALLPAPER) cs.primary else visuals.palette.primary
+    val resolvedAccent = resolveTubrAccent(preset, accentSrc, isLight)
+    val heroBrush = if (isGoogle) visuals.accentGradientBrush(cs.primary) else null
+    val miniColor = when {
+        isGold -> Color(0xFFC5961B)
+        isCrimson || isGoogle -> if (isLight) Color.Black else Color.White
+        else -> resolvedAccent
     }
 
+    val progress = remember { Animatable(0f) }
+    val rayScale = if (visuals.performanceTier == NvpnPrefs.PerformanceTier.LITE) 0.75f else 1.0f
+
     LaunchedEffect(Unit) {
-        val totalMs = if (visuals.animationStrength <= 0.01f) 240 else (1350f * visuals.animationStrength.coerceIn(0.6f, 1.3f)).toInt()
+        val totalMs = if (visuals.animationStrength <= 0.01f) 240 else (1550f * visuals.animationStrength.coerceIn(0.65f, 1.3f)).toInt()
         progress.animateTo(
             targetValue = 1f,
             animationSpec = tween(durationMillis = totalMs, easing = LinearEasing)
@@ -555,7 +795,7 @@ fun NewTubeLaunchIntroOverlay(
     }
 
     val p = progress.value
-    val overallAlpha = if (p > 0.84f) (1f - (p - 0.84f) / 0.16f).coerceIn(0f, 1f) else 1f
+    val overallAlpha = if (p > 0.85f) (1f - (p - 0.85f) / 0.15f).coerceIn(0f, 1f) else 1f
 
     Box(
         modifier = Modifier
@@ -571,7 +811,7 @@ fun NewTubeLaunchIntroOverlay(
         Canvas(modifier = Modifier.fillMaxSize()) {
             val cx = size.width / 2f
             val cy = size.height / 2f
-            val maxR = hypot(cx, cy) * 1.06f
+            val maxScreenRadius = hypot(cx, cy)
 
             fun easeOutCubic(t: Float): Float = 1f - (1f - t.coerceIn(0f, 1f)).pow(3)
             fun smoothstep(t: Float): Float {
@@ -579,21 +819,23 @@ fun NewTubeLaunchIntroOverlay(
                 return c * c * (3f - 2f * c)
             }
 
-            // Exact dyadic outward-ray wave math from TubrLaunchLogoHelper.drawTinyTWave
-            if (p > 0.18f) {
-                val waveP = ((p - 0.18f) / 0.66f).coerceIn(0f, 1f)
-                val waveRadius = easeOutCubic(waveP) * maxR
+            val heroBaseSize = 116.dp.toPx()
+
+            // Exact TubrLaunchLogoHelper.drawTinyTWave (with N's replacing T's)
+            if (p > 0.16f) {
+                val waveP = ((p - 0.16f) / 0.70f).coerceIn(0f, 1f)
+                val waveRadius = easeOutCubic(waveP) * (maxScreenRadius + 48.dp.toPx())
+                val waveMasterAlpha = (1f - smoothstep((waveP - 0.72f) / 0.28f)).coerceIn(0f, 1f)
                 val spacingScale = if (rayScale < 0.85f) 1.22f else 1.0f
                 val radialStep = 28.dp.toPx() * spacingScale
                 val targetArcStep = 27.dp.toPx() * spacingScale
                 val miniBaseSize = 15.5.dp.toPx()
-                val exclR = 88.dp.toPx()
+                val exclR = heroBaseSize * 0.78f
                 val crestBand = 78.dp.toPx()
                 val invTwoCrest2 = 1f / (2f * crestBand * crestBand)
-                val maxDrawDist = min(maxR + miniBaseSize, waveRadius + 2.4f * crestBand)
-                val wakePeak = if (isDark) 0.34f else 0.26f
-                val crestPeak = if (isDark) 0.94f else 0.88f
-                val masterAlpha = 1f - waveP * 0.25f
+                val maxDrawDist = min(maxScreenRadius + miniBaseSize, waveRadius + 2.4f * crestBand)
+                val wakePeak = if (isLight) 0.26f else 0.34f
+                val crestPeak = if (isLight) 0.88f else 0.94f
 
                 var ringR = exclR
                 while (ringR <= maxDrawDist) {
@@ -601,27 +843,26 @@ fun NewTubeLaunchIntroOverlay(
                     val crest = exp(-(delta * delta) * invTwoCrest2)
                     val passed = smoothstep((-delta + crestBand * 0.35f) / (1.15f * crestBand))
                     val wakeVal = passed * wakePeak
-                    val intensity = (maxOf(wakeVal, crest * crestPeak + 0.35f * wakeVal).coerceIn(0f, 1f)) * masterAlpha
+                    val intensity = (maxOf(wakeVal, crest * crestPeak + 0.35f * wakeVal).coerceIn(0f, 1f)) * waveMasterAlpha
                     if (intensity > 0.015f) {
                         val cellScale = (0.82f + 0.18f * passed) + 0.18f * crest
                         val miniSize = miniBaseSize * cellScale
-                        // Dyadic ray count (16 -> 32 -> 64 -> 128)
                         var count = 16
-                        val circ = ringR * 2.0 * PI
-                        while (circ / count > targetArcStep * 2.0 && count < 128) {
+                        val circ = ringR * 6.283185307179586
+                        while (circ / count > targetArcStep * 2.0 && count < 256) {
                             count = count shl 1
                         }
-                        val step = (2.0 * PI) / count
+                        val angleStep = 6.283185307179586 / count
                         for (k in 0 until count) {
-                            val ang = -PI / 2.0 + k * step
-                            val gx = cx + cos(ang).toFloat() * ringR
-                            val gy = cy + sin(ang).toFloat() * ringR
+                            val angleRad = -1.5707963267948966 + k * angleStep
+                            val gx = cx + cos(angleRad).toFloat() * ringR
+                            val gy = cy + sin(angleRad).toFloat() * ringR
                             if (gx >= -miniSize && gx <= size.width + miniSize && gy >= -miniSize && gy <= size.height + miniSize) {
-                                val deg = ((Math.toDegrees(ang).toFloat() + 90f) % 360f + 360f) % 360f
+                                val deg = ((Math.toDegrees(angleRad).toFloat() + 90f) % 360f + 360f) % 360f
                                 drawNvpnLetterN(
                                     center = Offset(gx, gy),
                                     sizePx = miniSize,
-                                    color = fg,
+                                    color = miniColor,
                                     rotationDeg = deg,
                                     alpha = intensity
                                 )
@@ -632,11 +873,11 @@ fun NewTubeLaunchIntroOverlay(
                 }
             }
 
-            // Hero 'N' landing cleanly
-            val landP = easeOutCubic((p / 0.34f).coerceIn(0f, 1f))
+            // Exact TubrLaunchLogoHelper.drawHeroT landing & bloom (with N replacing T)
+            val landP = easeOutCubic((p / 0.32f).coerceIn(0f, 1f))
             val exitScale = if (p > 0.78f) 1f + ((p - 0.78f) / 0.22f) * 0.14f else 1f
             val heroScale = (1.65f - 0.65f * landP) * exitScale
-            val dropY = (1f - landP) * (-34.dp.toPx())
+            val dropY = (1f - landP) * (-32.dp.toPx())
             val heroAlpha = if (p > 0.82f) {
                 (1f - (p - 0.82f) / 0.18f).coerceIn(0f, 1f)
             } else {
@@ -644,11 +885,37 @@ fun NewTubeLaunchIntroOverlay(
             }
             drawNvpnLetterN(
                 center = Offset(cx, cy + dropY),
-                sizePx = 112.dp.toPx() * heroScale,
-                color = if (heroBrush == null) fg else null,
+                sizePx = heroBaseSize * 0.85f * heroScale,
+                color = if (heroBrush == null) resolvedAccent else null,
                 brush = heroBrush,
                 alpha = heroAlpha
             )
         }
     }
+}
+
+private fun resolveTubrAccent(preset: NvpnPrefs.AccentPreset, src: Color, isLight: Boolean): Color {
+    if (preset == NvpnPrefs.AccentPreset.CRIMSON) return Color(0xFFFF0000)
+    if (preset == NvpnPrefs.AccentPreset.GOLD) return Color(0xFFC5961B)
+    fun lin(c: Float): Float = if (c <= 0.04045f) c / 12.92f else ((0.055f + c) / 1.055f).pow(2.4f)
+    val lum = lin(src.red) * 0.2126f + lin(src.green) * 0.7152f + lin(src.blue) * 0.0722f
+    if (!isLight && lum < 0.24f) {
+        val t = min(0.65f, ((0.28f - lum) / 0.28f) * 0.65f + 0.12f)
+        return Color(
+            red = src.red * (1f - t) + t,
+            green = src.green * (1f - t) + t,
+            blue = src.blue * (1f - t) + t,
+            alpha = 1f
+        )
+    }
+    if (isLight && lum > 0.58f) {
+        val t = min(0.65f, ((lum - 0.5f) / 0.5f) * 0.65f + 0.14f)
+        return Color(
+            red = src.red * (1f - t) + 0.063f * t,
+            green = src.green * (1f - t) + 0.075f * t,
+            blue = src.blue * (1f - t) + 0.094f * t,
+            alpha = 1f
+        )
+    }
+    return src.copy(alpha = 1f)
 }

@@ -11,12 +11,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Android
@@ -100,31 +100,15 @@ fun AppsScreen(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            top = contentPadding.calculateTopPadding() + 12.dp,
-            bottom = contentPadding.calculateBottomPadding() + 96.dp,
+            top = contentPadding.calculateTopPadding() + 8.dp,
+            bottom = contentPadding.calculateBottomPadding() + 98.dp,
             start = 16.dp,
             end = 16.dp
         ),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = stringResource(R.string.apps_title),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = if (isExcludeMode) {
-                        stringResource(R.string.apps_desc_exclude)
-                    } else {
-                        stringResource(R.string.apps_desc_include)
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant
-                )
-
-                // Exclude vs Include-Only Segmented Control
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                     SegmentedButton(
                         selected = isExcludeMode,
@@ -150,66 +134,58 @@ fun AppsScreen(
                     }
                 }
 
-                // One-tap Exclude Russian Apps preset + Clear
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     FilledTonalButton(
                         onClick = onExcludeRussianApps,
-                        shape = RoundedCornerShape(14.dp),
+                        shape = CircleShape,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Icon(Icons.Rounded.AutoFixHigh, null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.AutoFixHigh, null, modifier = Modifier.size(17.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(
                             text = stringResource(R.string.action_exclude_russian_apps),
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            fontSize = 13.sp
                         )
                     }
                     OutlinedButton(
                         onClick = onClearRules,
-                        shape = RoundedCornerShape(14.dp),
+                        shape = CircleShape,
                         contentPadding = PaddingValues(horizontal = 12.dp)
                     ) {
                         Icon(Icons.Rounded.DeleteSweep, contentDescription = stringResource(R.string.action_clear_all), modifier = Modifier.size(18.dp))
                     }
                 }
 
-                // Search bar
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    placeholder = { Text(stringResource(R.string.apps_search_hint)) },
-                    leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                    trailingIcon = {
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { searchQuery = "" }) {
-                                Icon(Icons.Rounded.Clear, null)
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                // System apps toggle chip + count
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = { Text(stringResource(R.string.apps_search_hint), fontSize = 13.sp) },
+                        leadingIcon = { Icon(Icons.Rounded.Search, null, modifier = Modifier.size(18.dp)) },
+                        trailingIcon = {
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { searchQuery = "" }) {
+                                    Icon(Icons.Rounded.Clear, null, modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        shape = CircleShape,
+                        modifier = Modifier.weight(1f)
+                    )
                     FilterChip(
                         selected = prefs.showSystemApps,
                         onClick = { onSetShowSystemApps(!prefs.showSystemApps) },
-                        label = { Text(stringResource(R.string.apps_show_system)) }
-                    )
-                    Text(
-                        text = stringResource(R.string.apps_count_fmt, filtered.size),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = cs.onSurfaceVariant
+                        label = { Text("Sys", fontSize = 12.sp) }
                     )
                 }
             }
@@ -218,9 +194,7 @@ fun AppsScreen(
         if (appsLoading) {
             item {
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 48.dp),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     CircularProgressIndicator()
@@ -270,72 +244,37 @@ private fun AppRouteRow(
         ) {
             Box(
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(36.dp)
                     .clip(RoundedCornerShape(10.dp))
                     .background(cs.surfaceVariant),
                 contentAlignment = Alignment.Center
             ) {
                 if (iconBitmap != null) {
-                    Image(
-                        bitmap = iconBitmap,
-                        contentDescription = null,
-                        modifier = Modifier.fillMaxSize()
-                    )
+                    Image(bitmap = iconBitmap, contentDescription = null, modifier = Modifier.fillMaxSize())
                 } else {
-                    Icon(Icons.Rounded.Android, null, tint = cs.onSurfaceVariant, modifier = Modifier.size(24.dp))
+                    Icon(Icons.Rounded.Android, null, tint = cs.onSurfaceVariant, modifier = Modifier.size(20.dp))
                 }
             }
             Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = item.label,
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    if (item.isRussianService) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(cs.surfaceVariant)
-                                .padding(horizontal = 5.dp, vertical = 1.dp)
-                        ) {
-                            Text(
-                                text = "RU",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = cs.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
                 Text(
-                    text = item.packageName,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    text = item.label,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
                 )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = if (routedViaNvpn) {
-                        stringResource(R.string.app_route_nvpn)
-                    } else {
-                        stringResource(R.string.app_route_direct)
-                    },
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (routedViaNvpn) cs.primary else cs.onSurfaceVariant
-                )
+                if (item.isRussianService) {
+                    BadgePill(text = "RU", highlight = false)
+                }
             }
             Spacer(Modifier.width(8.dp))
-            Switch(
-                checked = routedViaNvpn,
-                onCheckedChange = onToggle
-            )
+            Switch(checked = routedViaNvpn, onCheckedChange = onToggle)
         }
     }
 }

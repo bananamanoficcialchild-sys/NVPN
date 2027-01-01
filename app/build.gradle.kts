@@ -5,7 +5,7 @@ plugins {
 }
 
 val nvpnVersionName: String = (project.findProperty("nvpnVersionName") as String?)
-    ?.trim()?.takeIf { it.isNotEmpty() } ?: "2.2.0"
+    ?.trim()?.takeIf { it.isNotEmpty() } ?: "2.3.0"
 val nvpnVersionCode: Int = (project.findProperty("nvpnVersionCode") as String?)
     ?.trim()?.toIntOrNull() ?: run {
     val parts = nvpnVersionName.removePrefix("v").split(".")

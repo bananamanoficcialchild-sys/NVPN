@@ -204,27 +204,24 @@ private fun RoutingRulesPane(
                         fontWeight = FontWeight.Bold
                     )
                     val presets = listOf(
-                        Triple(RoutingPreset.BYPASS_RU_AND_LAN, stringResource(R.string.preset_bypass_ru_title), stringResource(R.string.preset_bypass_ru_desc)),
-                        Triple(RoutingPreset.GLOBAL_PROXY, stringResource(R.string.preset_global_title), stringResource(R.string.preset_global_desc)),
-                        Triple(RoutingPreset.DIRECT_ALL, stringResource(R.string.preset_direct_title), stringResource(R.string.preset_direct_desc))
+                        RoutingPreset.BYPASS_RU_AND_LAN to stringResource(R.string.preset_bypass_ru_title),
+                        RoutingPreset.GLOBAL_PROXY to stringResource(R.string.preset_global_title),
+                        RoutingPreset.DIRECT_ALL to stringResource(R.string.preset_direct_title)
                     )
-                    presets.forEachIndexed { idx, (preset, title, desc) ->
+                    presets.forEachIndexed { idx, (preset, title) ->
                         if (idx > 0) HorizontalDivider(color = cs.outline.copy(alpha = 0.2f))
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable { onUpdateCoreSettings { it.copy(routingPreset = preset) } }
-                                .padding(vertical = 6.dp),
+                                .padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             RadioButton(
                                 selected = nekoStore.coreSettings.routingPreset == preset,
                                 onClick = { onUpdateCoreSettings { it.copy(routingPreset = preset) } }
                             )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(title, fontWeight = FontWeight.Medium)
-                                Text(desc, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-                            }
+                            Text(title, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
                         }
                     }
                     HorizontalDivider(color = cs.outline.copy(alpha = 0.2f))
@@ -232,13 +229,14 @@ private fun RoutingRulesPane(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { onUpdateCoreSettings { it.copy(blockAds = !it.blockAds) } }
-                            .padding(vertical = 8.dp),
+                            .padding(vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(stringResource(R.string.routing_block_ads_title), fontWeight = FontWeight.Medium)
-                            Text(stringResource(R.string.routing_block_ads_desc), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-                        }
+                        Text(
+                            text = stringResource(R.string.routing_block_ads_title),
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.weight(1f)
+                        )
                         Switch(
                             checked = nekoStore.coreSettings.blockAds,
                             onCheckedChange = { v -> onUpdateCoreSettings { it.copy(blockAds = v) } }
@@ -270,21 +268,7 @@ private fun RoutingRulesPane(
             }
         }
 
-        if (nekoStore.customRules.isEmpty()) {
-            item {
-                Card(
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = cs.surface)
-                ) {
-                    Text(
-                        text = stringResource(R.string.routing_custom_empty),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                        modifier = Modifier.padding(16.dp)
-                    )
-                }
-            }
-        } else {
+        if (nekoStore.customRules.isNotEmpty()) {
             items(nekoStore.customRules, key = { it.id }) { rule ->
                 Card(
                     shape = RoundedCornerShape(16.dp),

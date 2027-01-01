@@ -323,19 +323,25 @@ private fun SettingsRootMenu(
     val activeStrategy = NvpnStrategies.byId(prefs.strategyId)
     val q = searchQuery.trim().lowercase()
 
+    val darkModeLabel = when (prefs.darkMode) {
+        NvpnPrefs.DarkModePref.SYSTEM -> stringResource(R.string.theme_system)
+        NvpnPrefs.DarkModePref.DARK -> stringResource(R.string.theme_dark)
+        NvpnPrefs.DarkModePref.LIGHT -> stringResource(R.string.theme_light)
+    }
+
     val lookFeel = listOf(
         SettingsCategoryItem(
             page = SettingsPage.APPEARANCE,
             icon = Icons.Rounded.Palette,
             title = stringResource(R.string.section_appearance),
-            summary = "${prefs.accentPreset.displayName} · ${(prefs.glassiness * 100).roundToInt()}% glass · ${(prefs.uiScale * 100).roundToInt()}%",
+            summary = "${prefs.accentPreset.displayName} · $darkModeLabel",
             keywords = "theme color dark light gold google glass frosted scale appearance"
         ),
         SettingsCategoryItem(
             page = SettingsPage.MOTION,
             icon = Icons.Rounded.AutoAwesome,
             title = stringResource(R.string.section_motion_effects),
-            summary = "${prefs.animationStyle.label} · ${(prefs.animationStrength * 100).roundToInt()}% · ${if (prefs.ripplesEnabled) "Ripples ON" else "Ripples OFF"}",
+            summary = prefs.animationStyle.label,
             keywords = "animation ripple huygens wake intro tier motion silky snappy playful liquid"
         )
     ).filter { q.isEmpty() || it.title.lowercase().contains(q) || it.summary.lowercase().contains(q) || it.keywords.contains(q) }
@@ -352,14 +358,14 @@ private fun SettingsRootMenu(
             page = SettingsPage.VPN_CORE,
             icon = Icons.Rounded.Hub,
             title = stringResource(R.string.section_vpn_core),
-            summary = "${if (coreSettings.turboLowLatency) "Turbo ON" else "Standard"} · ${coreSettings.routingPreset.key.replace("_", " ")}",
+            summary = if (coreSettings.turboLowLatency) "Turbo" else "Standard",
             keywords = "sing-box mavix v2ray turbo tcp fast open shield tls fragment mux lan dns backup restore"
         ),
         SettingsCategoryItem(
             page = SettingsPage.NETWORK_DIAGNOSTICS,
             icon = Icons.Rounded.Dns,
             title = stringResource(R.string.section_smart_behavior),
-            summary = "${if (prefs.autoAdapt) stringResource(R.string.auto_adapt_on) else stringResource(R.string.auto_adapt_off)} · DoH / DoT / ICMP",
+            summary = if (prefs.autoAdapt) stringResource(R.string.auto_adapt_on) else stringResource(R.string.auto_adapt_off),
             keywords = "network adapt boot dns doh dot tcp icmp ttl diagnostics"
         )
     ).filter { q.isEmpty() || it.title.lowercase().contains(q) || it.summary.lowercase().contains(q) || it.keywords.contains(q) }
@@ -369,8 +375,7 @@ private fun SettingsRootMenu(
             page = SettingsPage.ABOUT,
             icon = Icons.Rounded.Info,
             title = stringResource(R.string.section_updates_about),
-            summary = if (updateInfo != null) stringResource(R.string.update_available_title, updateInfo.versionName)
-            else "NVPN v${BuildConfig.VERSION_NAME}",
+            summary = if (updateInfo != null) "v${updateInfo.versionName}" else "v${BuildConfig.VERSION_NAME}",
             keywords = "update version github about developer release"
         )
     ).filter { q.isEmpty() || it.title.lowercase().contains(q) || it.summary.lowercase().contains(q) || it.keywords.contains(q) }
@@ -522,7 +527,6 @@ private fun SettingsSubPageShell(
     contentPadding: PaddingValues,
     content: @Composable () -> Unit
 ) {
-    val cs = MaterialTheme.colorScheme
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
@@ -552,14 +556,37 @@ private fun SettingsSubPageShell(
             }
         }
         item {
-            Card(
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = cs.surface),
-                modifier = Modifier.border(1.dp, cs.outline.copy(alpha = 0.22f), RoundedCornerShape(22.dp))
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    content()
-                }
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                content()
+            }
+        }
+    }
+}
+
+@Composable
+private fun SubSectionCard(
+    title: String? = null,
+    content: @Composable () -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (!title.isNullOrBlank()) {
+            Text(
+                text = title.uppercase(),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.8.sp,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.padding(start = 10.dp)
+            )
+        }
+        Card(
+            shape = RoundedCornerShape(22.dp),
+            colors = CardDefaults.cardColors(containerColor = cs.surface),
+            modifier = Modifier.border(1.dp, cs.outline.copy(alpha = 0.22f), RoundedCornerShape(22.dp))
+        ) {
+            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                content()
             }
         }
     }
@@ -576,31 +603,25 @@ private fun AppearanceSubPage(
     onSetUiScale: (Float) -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            val modes = listOf(
-                NvpnPrefs.DarkModePref.SYSTEM to stringResource(R.string.theme_system),
-                NvpnPrefs.DarkModePref.DARK to stringResource(R.string.theme_dark),
-                NvpnPrefs.DarkModePref.LIGHT to stringResource(R.string.theme_light)
-            )
-            modes.forEachIndexed { idx, (mode, label) ->
-                SegmentedButton(
-                    selected = prefs.darkMode == mode,
-                    onClick = { onSetDarkMode(mode) },
-                    shape = SegmentedButtonDefaults.itemShape(index = idx, count = modes.size)
-                ) {
-                    Text(label, maxLines = 1)
+    SubSectionCard(title = stringResource(R.string.pref_accent_color)) {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                val modes = listOf(
+                    NvpnPrefs.DarkModePref.SYSTEM to stringResource(R.string.theme_system),
+                    NvpnPrefs.DarkModePref.DARK to stringResource(R.string.theme_dark),
+                    NvpnPrefs.DarkModePref.LIGHT to stringResource(R.string.theme_light)
+                )
+                modes.forEachIndexed { idx, (mode, label) ->
+                    SegmentedButton(
+                        selected = prefs.darkMode == mode,
+                        onClick = { onSetDarkMode(mode) },
+                        shape = SegmentedButtonDefaults.itemShape(index = idx, count = modes.size)
+                    ) {
+                        Text(label, maxLines = 1)
+                    }
                 }
             }
-        }
 
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                text = stringResource(R.string.pref_accent_color),
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.SemiBold
-            )
-            // Exact NewTUBE .theme-swatches wrapping pill grid (all 9 themes visible at once!)
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -647,34 +668,32 @@ private fun AppearanceSubPage(
                 }
             }
         }
+    }
 
-        Hairline()
-        SliderSettingRow(
-            title = stringResource(R.string.pref_glassiness_title),
-            summary = stringResource(R.string.pref_glassiness_summary),
-            valueLabel = "${(prefs.glassiness * 100f).roundToInt()}%",
-            value = prefs.glassiness,
-            valueRange = 0f..1f,
-            onValueChange = onSetGlassiness
-        )
-
-        Hairline()
-        ToggleSettingRow(
-            title = stringResource(R.string.pref_calm_frosted_title),
-            summary = stringResource(R.string.pref_calm_frosted_summary),
-            checked = prefs.calmFrostedLook,
-            onCheckedChange = onSetCalmFrostedLook
-        )
-
-        Hairline()
-        SliderSettingRow(
-            title = stringResource(R.string.pref_ui_scale_title),
-            summary = stringResource(R.string.pref_ui_scale_summary),
-            valueLabel = "${(prefs.uiScale * 100f).roundToInt()}%",
-            value = prefs.uiScale,
-            valueRange = 0.85f..1.15f,
-            onValueChange = onSetUiScale
-        )
+    SubSectionCard {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            SliderSettingRow(
+                title = stringResource(R.string.pref_glassiness_title),
+                valueLabel = "${(prefs.glassiness * 100f).roundToInt()}%",
+                value = prefs.glassiness,
+                valueRange = 0f..1f,
+                onValueChange = onSetGlassiness
+            )
+            Hairline()
+            ToggleSettingRow(
+                title = stringResource(R.string.pref_calm_frosted_title),
+                checked = prefs.calmFrostedLook,
+                onCheckedChange = onSetCalmFrostedLook
+            )
+            Hairline()
+            SliderSettingRow(
+                title = stringResource(R.string.pref_ui_scale_title),
+                valueLabel = "${(prefs.uiScale * 100f).roundToInt()}%",
+                value = prefs.uiScale,
+                valueRange = 0.85f..1.15f,
+                onValueChange = onSetUiScale
+            )
+        }
     }
 }
 
@@ -689,11 +708,8 @@ private fun MotionSubPage(
     onPreviewIntro: () -> Unit,
     onSetPerformanceTier: (NvpnPrefs.PerformanceTier) -> Unit
 ) {
-    val cs = MaterialTheme.colorScheme
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(stringResource(R.string.pref_anim_style_title), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-            Text(stringResource(R.string.pref_anim_style_summary), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+    SubSectionCard(title = stringResource(R.string.pref_anim_style_title)) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -706,57 +722,53 @@ private fun MotionSubPage(
                     )
                 }
             }
+            Hairline()
+            SliderSettingRow(
+                title = stringResource(R.string.pref_anim_strength_title),
+                valueLabel = "${(prefs.animationStrength * 100f).roundToInt()}%",
+                value = prefs.animationStrength,
+                valueRange = 0f..1.5f,
+                onValueChange = onSetAnimationStrength
+            )
         }
+    }
 
-        Hairline()
-        SliderSettingRow(
-            title = stringResource(R.string.pref_anim_strength_title),
-            summary = stringResource(R.string.pref_anim_strength_summary),
-            valueLabel = "${(prefs.animationStrength * 100f).roundToInt()}%",
-            value = prefs.animationStrength,
-            valueRange = 0f..1.5f,
-            onValueChange = onSetAnimationStrength
-        )
-
-        Hairline()
-        ToggleSettingRow(
-            title = stringResource(R.string.pref_ripples_title),
-            summary = stringResource(R.string.pref_ripples_summary),
-            checked = prefs.ripplesEnabled,
-            onCheckedChange = onSetRipplesEnabled
-        )
-
-        Hairline()
-        ToggleSettingRow(
-            title = stringResource(R.string.pref_intro_title),
-            summary = stringResource(R.string.pref_intro_summary),
-            checked = prefs.introEnabled,
-            onCheckedChange = onSetIntroEnabled
-        )
-        OutlinedButton(
-            onClick = onPreviewIntro,
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Icon(Icons.Rounded.AutoAwesome, null, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(stringResource(R.string.action_preview_intro))
-        }
-
-        Hairline()
+    SubSectionCard {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(stringResource(R.string.pref_perf_tier_title), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ToggleSettingRow(
+                title = stringResource(R.string.pref_ripples_title),
+                checked = prefs.ripplesEnabled,
+                onCheckedChange = onSetRipplesEnabled
+            )
+            Hairline()
+            ToggleSettingRow(
+                title = stringResource(R.string.pref_intro_title),
+                checked = prefs.introEnabled,
+                onCheckedChange = onSetIntroEnabled
+            )
+            OutlinedButton(
+                onClick = onPreviewIntro,
+                shape = CircleShape,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                for (tier in NvpnPrefs.PerformanceTier.entries) {
-                    FilterChip(
-                        selected = prefs.performanceTier == tier,
-                        onClick = { onSetPerformanceTier(tier) },
-                        label = { Text(tier.label, fontSize = 12.sp) }
-                    )
-                }
+                Icon(Icons.Rounded.AutoAwesome, null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.action_preview_intro))
+            }
+        }
+    }
+
+    SubSectionCard(title = stringResource(R.string.pref_perf_tier_title)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            for (tier in NvpnPrefs.PerformanceTier.entries) {
+                FilterChip(
+                    selected = prefs.performanceTier == tier,
+                    onClick = { onSetPerformanceTier(tier) },
+                    label = { Text(tier.label, fontSize = 12.sp) }
+                )
             }
         }
     }
@@ -771,58 +783,56 @@ private fun StrategiesSubPage(
     onScanAllStrategies: () -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        FilledTonalButton(
-            onClick = onScanAllStrategies,
-            enabled = !vpnState.scan.active,
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Icon(Icons.Rounded.Bolt, null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = if (vpnState.scan.active) {
-                    stringResource(
-                        R.string.scan_progress_fmt,
-                        vpnState.scan.index.coerceAtLeast(1),
-                        vpnState.scan.total.coerceAtLeast(1),
-                        vpnState.scan.label
-                    )
-                } else {
-                    stringResource(R.string.action_auto_find_strategy)
-                },
-                fontWeight = FontWeight.SemiBold
-            )
-        }
-        Spacer(Modifier.height(4.dp))
-        NvpnStrategies.ALL.forEachIndexed { idx, strategy ->
-            if (idx > 0) Hairline()
-            val selected = strategy.id == prefs.strategyId
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onSelectStrategy(strategy.id) }
-                    .padding(vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
+    SubSectionCard {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            FilledTonalButton(
+                onClick = onScanAllStrategies,
+                enabled = !vpnState.scan.active,
+                shape = CircleShape,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                RadioButton(selected = selected, onClick = { onSelectStrategy(strategy.id) })
-                Column(modifier = Modifier.weight(1f)) {
+                Icon(Icons.Rounded.Bolt, null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = if (vpnState.scan.active) {
+                        stringResource(
+                            R.string.scan_progress_fmt,
+                            vpnState.scan.index.coerceAtLeast(1),
+                            vpnState.scan.total.coerceAtLeast(1),
+                            vpnState.scan.label
+                        )
+                    } else {
+                        stringResource(R.string.action_auto_find_strategy)
+                    },
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            NvpnStrategies.ALL.forEachIndexed { idx, strategy ->
+                if (idx > 0) Hairline()
+                val selected = strategy.id == prefs.strategyId
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onSelectStrategy(strategy.id) }
+                        .padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    RadioButton(selected = selected, onClick = { onSelectStrategy(strategy.id) })
                     Text(
                         text = strategy.shortName,
                         style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
-                    Text(
-                        text = strategy.benchmarkSummary,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant
-                    )
-                }
-                IconButton(
-                    onClick = { onTestSingleStrategy(strategy.id) },
-                    enabled = !vpnState.scan.active
-                ) {
-                    Icon(Icons.Rounded.PlayArrow, contentDescription = stringResource(R.string.action_test_strategy), tint = cs.primary)
+                    IconButton(
+                        onClick = { onTestSingleStrategy(strategy.id) },
+                        enabled = !vpnState.scan.active
+                    ) {
+                        Icon(Icons.Rounded.PlayArrow, contentDescription = stringResource(R.string.action_test_strategy), tint = cs.primary)
+                    }
                 }
             }
         }
@@ -838,80 +848,75 @@ private fun VpnCoreSubPage(
     onRestoreBackup: () -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
-    Column {
-        ToggleSettingRow(
-            title = stringResource(R.string.pref_turbo_low_latency_title),
-            summary = stringResource(R.string.pref_turbo_low_latency_summary),
-            checked = coreSettings.turboLowLatency,
-            onCheckedChange = { v -> onUpdateCoreSettings { it.copy(turboLowLatency = v) } }
-        )
-        Hairline()
-        ToggleSettingRow(
-            title = stringResource(R.string.pref_global_shield_title),
-            summary = stringResource(R.string.pref_global_shield_summary),
-            checked = coreSettings.shieldAllImportedWithAntiDpi,
-            onCheckedChange = { v -> onUpdateCoreSettings { it.copy(shieldAllImportedWithAntiDpi = v) } }
-        )
-        Hairline()
-        ToggleSettingRow(
-            title = stringResource(R.string.pref_tls_fragment_title),
-            summary = stringResource(R.string.pref_tls_fragment_summary),
-            checked = coreSettings.tlsFragment,
-            onCheckedChange = { v -> onUpdateCoreSettings { it.copy(tlsFragment = v) } }
-        )
-        Hairline()
-        ToggleSettingRow(
-            title = stringResource(R.string.pref_mux_title),
-            summary = stringResource(R.string.pref_mux_summary),
-            checked = coreSettings.muxEnabled,
-            onCheckedChange = { v -> onUpdateCoreSettings { it.copy(muxEnabled = v) } }
-        )
-        Hairline()
-        ToggleSettingRow(
-            title = stringResource(R.string.pref_sniff_title),
-            summary = stringResource(R.string.pref_sniff_summary),
-            checked = coreSettings.sniffEnabled,
-            onCheckedChange = { v -> onUpdateCoreSettings { it.copy(sniffEnabled = v) } }
-        )
-        Hairline()
-        ToggleSettingRow(
-            title = stringResource(R.string.pref_allow_lan_title),
-            summary = stringResource(R.string.pref_allow_lan_summary, coreSettings.lanPort),
-            checked = coreSettings.allowLan,
-            onCheckedChange = { v -> onUpdateCoreSettings { it.copy(allowLan = v) } }
-        )
-        Hairline()
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onOpenDnsDialog)
-                .padding(vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(stringResource(R.string.pref_custom_dns_title), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                Text(
-                    text = "${coreSettings.remoteDns} · ${coreSettings.directDns}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Icon(Icons.Rounded.Tune, null, tint = cs.primary, modifier = Modifier.size(18.dp))
+    SubSectionCard {
+        Column {
+            ToggleSettingRow(
+                title = stringResource(R.string.pref_turbo_low_latency_title),
+                checked = coreSettings.turboLowLatency,
+                onCheckedChange = { v -> onUpdateCoreSettings { it.copy(turboLowLatency = v) } }
+            )
+            Hairline()
+            ToggleSettingRow(
+                title = stringResource(R.string.pref_global_shield_title),
+                checked = coreSettings.shieldAllImportedWithAntiDpi,
+                onCheckedChange = { v -> onUpdateCoreSettings { it.copy(shieldAllImportedWithAntiDpi = v) } }
+            )
+            Hairline()
+            ToggleSettingRow(
+                title = stringResource(R.string.pref_tls_fragment_title),
+                checked = coreSettings.tlsFragment,
+                onCheckedChange = { v -> onUpdateCoreSettings { it.copy(tlsFragment = v) } }
+            )
+            Hairline()
+            ToggleSettingRow(
+                title = stringResource(R.string.pref_mux_title),
+                checked = coreSettings.muxEnabled,
+                onCheckedChange = { v -> onUpdateCoreSettings { it.copy(muxEnabled = v) } }
+            )
+            Hairline()
+            ToggleSettingRow(
+                title = stringResource(R.string.pref_sniff_title),
+                checked = coreSettings.sniffEnabled,
+                onCheckedChange = { v -> onUpdateCoreSettings { it.copy(sniffEnabled = v) } }
+            )
+            Hairline()
+            ToggleSettingRow(
+                title = stringResource(R.string.pref_allow_lan_title),
+                checked = coreSettings.allowLan,
+                onCheckedChange = { v -> onUpdateCoreSettings { it.copy(allowLan = v) } }
+            )
         }
-        Hairline()
-        Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedButton(onClick = onExportBackup, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) {
-                Icon(Icons.Rounded.Save, null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.action_backup_export), fontSize = 12.sp)
+    }
+
+    SubSectionCard {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpenDnsDialog)
+                    .padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(R.string.pref_custom_dns_title),
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.weight(1f)
+                )
+                Icon(Icons.Rounded.Tune, null, tint = cs.primary, modifier = Modifier.size(18.dp))
             }
-            OutlinedButton(onClick = onRestoreBackup, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) {
-                Icon(Icons.Rounded.UploadFile, null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.action_backup_restore), fontSize = 12.sp)
+            Hairline()
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = onExportBackup, shape = CircleShape, modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Rounded.Save, null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.action_backup_export), fontSize = 12.sp)
+                }
+                OutlinedButton(onClick = onRestoreBackup, shape = CircleShape, modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Rounded.UploadFile, null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.action_backup_restore), fontSize = 12.sp)
+                }
             }
         }
     }
@@ -926,46 +931,46 @@ private fun NetworkDiagnosticsSubPage(
     onRunDiagnostics: () -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        ToggleSettingRow(
-            title = stringResource(R.string.pref_auto_adapt_title),
-            summary = stringResource(R.string.pref_auto_adapt_summary),
-            checked = prefs.autoAdapt,
-            onCheckedChange = onSetAutoAdapt
-        )
-        Hairline()
-        ToggleSettingRow(
-            title = stringResource(R.string.pref_boot_title),
-            summary = stringResource(R.string.pref_boot_summary),
-            checked = prefs.startOnBoot,
-            onCheckedChange = onSetStartOnBoot
-        )
-        Hairline()
-        Spacer(Modifier.height(4.dp))
-        Text("DoH: 94.140.14.14 → 8.8.8.8 → 208.67.222.222 → 1.1.1.1", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-        Text("DoT :853: 94.140.14.14 · 9.9.9.9 · 8.8.8.8 · 1.1.1.1", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-        Text("TCP :53: 8.8.8.8 · 94.140.14.14 · 9.9.9.9 · 1.1.1.1 (IPv4-only)", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-        if (diagnostics.dohResult != null || diagnostics.tcpDnsResult != null) {
-            Text(
-                text = "DoH: ${diagnostics.dohResult ?: "-"}  |  TCP:53: ${diagnostics.tcpDnsResult ?: "-"}  |  ICMP TTL: ${diagnostics.icmpTtl ?: "N/A"}",
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.primary,
-                fontWeight = FontWeight.Medium
+    SubSectionCard {
+        Column {
+            ToggleSettingRow(
+                title = stringResource(R.string.pref_auto_adapt_title),
+                checked = prefs.autoAdapt,
+                onCheckedChange = onSetAutoAdapt
+            )
+            Hairline()
+            ToggleSettingRow(
+                title = stringResource(R.string.pref_boot_title),
+                checked = prefs.startOnBoot,
+                onCheckedChange = onSetStartOnBoot
             )
         }
-        OutlinedButton(
-            onClick = onRunDiagnostics,
-            enabled = !diagnostics.running,
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            if (diagnostics.running) {
-                CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
-            } else {
-                Icon(Icons.Rounded.Dns, null, modifier = Modifier.size(18.dp))
+    }
+
+    SubSectionCard {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (diagnostics.dohResult != null || diagnostics.tcpDnsResult != null) {
+                Text(
+                    text = "DoH: ${diagnostics.dohResult ?: "-"}  ·  TCP: ${diagnostics.tcpDnsResult ?: "-"}  ·  TTL: ${diagnostics.icmpTtl ?: "-"}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.primary,
+                    fontWeight = FontWeight.Medium
+                )
             }
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.action_run_dns_diagnostics))
+            OutlinedButton(
+                onClick = onRunDiagnostics,
+                enabled = !diagnostics.running,
+                shape = CircleShape,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (diagnostics.running) {
+                    CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                } else {
+                    Icon(Icons.Rounded.Dns, null, modifier = Modifier.size(18.dp))
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.action_run_dns_diagnostics))
+            }
         }
     }
 }
@@ -979,36 +984,37 @@ private fun AboutSubPage(
     onCheckUpdates: () -> Unit,
     onInstallUpdate: () -> Unit
 ) {
-    val cs = MaterialTheme.colorScheme
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text("NVPN v${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text("ciadpi 306b65d4 · hev-tunnel 2.21.0 · sing-box 1.14.13", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-            }
-            if (updateInfo != null) {
-                FilledTonalButton(onClick = onInstallUpdate) {
-                    Text(stringResource(R.string.action_update))
+    SubSectionCard {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "NVPN v${BuildConfig.VERSION_NAME}",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                if (updateInfo != null) {
+                    FilledTonalButton(onClick = onInstallUpdate, shape = CircleShape) {
+                        Text(stringResource(R.string.action_update))
+                    }
+                } else {
+                    OutlinedButton(onClick = onCheckUpdates, enabled = !updateChecking, shape = CircleShape) {
+                        Icon(Icons.Rounded.SystemUpdate, null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.action_check_updates))
+                    }
                 }
-            } else {
-                OutlinedButton(onClick = onCheckUpdates, enabled = !updateChecking) {
-                    Icon(Icons.Rounded.SystemUpdate, null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.action_check_updates))
-                }
             }
+            Hairline()
+            ToggleSettingRow(
+                title = stringResource(R.string.pref_dev_updates_title),
+                checked = prefs.developerUpdates,
+                onCheckedChange = onSetDeveloperUpdates
+            )
         }
-        Hairline()
-        ToggleSettingRow(
-            title = stringResource(R.string.pref_dev_updates_title),
-            summary = stringResource(R.string.pref_dev_updates_summary),
-            checked = prefs.developerUpdates,
-            onCheckedChange = onSetDeveloperUpdates
-        )
     }
 }
 
@@ -1020,7 +1026,6 @@ private fun Hairline() {
 @Composable
 private fun ToggleSettingRow(
     title: String,
-    summary: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
@@ -1028,13 +1033,17 @@ private fun ToggleSettingRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onCheckedChange(!checked) }
-            .padding(vertical = 10.dp),
+            .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(text = title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-            Text(text = summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
         Spacer(Modifier.width(12.dp))
         Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
@@ -1043,7 +1052,6 @@ private fun ToggleSettingRow(
 @Composable
 private fun SliderSettingRow(
     title: String,
-    summary: String,
     valueLabel: String,
     value: Float,
     valueRange: ClosedFloatingPointRange<Float>,
@@ -1063,7 +1071,6 @@ private fun SliderSettingRow(
                 fontWeight = FontWeight.Bold
             )
         }
-        Text(text = summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Slider(
             value = value.coerceIn(valueRange.start, valueRange.endInclusive),
             onValueChange = onValueChange,
