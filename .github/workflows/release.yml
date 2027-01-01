@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Release tag to publish (e.g. v1.0.0)'
+        description: 'Release tag to publish (e.g. v2.0.0)'
         required: true
-        default: 'v1.0.0'
+        default: 'v2.0.0'
       developer_only:
         description: 'Publish under package.developer opt-in channel instead of public latest'
         type: boolean
@@ -29,19 +29,21 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Run host libciadpi.so JNI & JVM unit tests
+      - name: Run host libciadpi.so JNI, sing-box 1.14 check & JVM unit tests
         run: |
-          chmod +x scripts/run_host_tests.sh scripts/emulator_e2e.py native/build_ciadpi.sh native/build_hev_tunnel.sh gradlew
+          chmod +x scripts/run_host_tests.sh scripts/emulator_e2e.py native/build_ciadpi.sh native/build_hev_tunnel.sh native/fetch_singbox.sh gradlew
           ./scripts/run_host_tests.sh
 
-      - name: Build Android NDK native engines (libciadpi.so + libhev-socks5-tunnel.so)
+      - name: Build Android NDK native engines (libciadpi.so + libhev-socks5-tunnel.so + libsingbox.so)
         run: |
           ./native/build_ciadpi.sh "$RUNNER_TEMP/native-ciadpi"
           ./native/build_hev_tunnel.sh "$RUNNER_TEMP/native-hev"
+          ./native/fetch_singbox.sh "$RUNNER_TEMP/native-singbox"
           for ABI in arm64-v8a armeabi-v7a x86 x86_64; do
             mkdir -p "app/src/main/jniLibs/$ABI"
             cp "$RUNNER_TEMP/native-ciadpi/jniLibs/$ABI/libciadpi.so" "app/src/main/jniLibs/$ABI/"
             cp "$RUNNER_TEMP/native-hev/jniLibs/$ABI/libhev-socks5-tunnel.so" "app/src/main/jniLibs/$ABI/"
+            cp "$RUNNER_TEMP/native-singbox/jniLibs/$ABI/libsingbox.so" "app/src/main/jniLibs/$ABI/"
           done
           ls -lh app/src/main/jniLibs/*/*.so
 
@@ -63,7 +65,7 @@ jobs:
 
       - name: Build, sign & verify Release APKs (zero .idsig files)
         env:
-          RELEASE_TAG: ${{ github.event.inputs.release_tag || 'v1.0.0' }}
+          RELEASE_TAG: ${{ github.event.inputs.release_tag || 'v2.0.0' }}
           DEVELOPER_ONLY: ${{ github.event.inputs.developer_only || 'false' }}
           NVPN_KEYSTORE_PATH: ${{ runner.temp }}/nvpn-release.keystore
           NVPN_KEYSTORE_PASSWORD: ${{ secrets.NVPN_KEYSTORE_PASSWORD }}
@@ -114,7 +116,8 @@ jobs:
           for abi in abis:
               assert f"lib/{abi}/libciadpi.so" in names, f"Missing lib/{abi}/libciadpi.so in {path}"
               assert f"lib/{abi}/libhev-socks5-tunnel.so" in names, f"Missing lib/{abi}/libhev-socks5-tunnel.so in {path}"
-          print(f"[OK] Verified libciadpi.so + libhev-socks5-tunnel.so ({abis}) in {path}")
+              assert f"lib/{abi}/libsingbox.so" in names, f"Missing lib/{abi}/libsingbox.so in {path}"
+          print(f"[OK] Verified libciadpi.so + libhev-socks5-tunnel.so + libsingbox.so ({abis}) in {path}")
           PY
           done
 
@@ -124,7 +127,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      - name: Run Android Emulator E2E verification (live VpnService + TUN + UI + RU locale)
+      - name: Run Android Emulator E2E verification (Dual-Engine Anti-DPI + sing-box VLESS REALITY + UI + RU locale)
         uses: reactivecircus/android-emulator-runner@v2
         env:
           NVPN_VER: ${{ env.NVPN_VER }}
@@ -140,7 +143,7 @@ jobs:
       - name: Generate nvpn.json update manifest
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ github.event.inputs.release_tag || 'v1.0.0' }}
+          RELEASE_TAG: ${{ github.event.inputs.release_tag || 'v2.0.0' }}
           DEVELOPER_ONLY: ${{ github.event.inputs.developer_only || 'false' }}
           NVPN_VER: ${{ env.NVPN_VER }}
           NVPN_VER_CODE: ${{ env.NVPN_VER_CODE }}
@@ -169,10 +172,10 @@ jobs:
               ver: {
                   "versionCode": ver_code,
                   "changelog": [
-                      "Zero-root Android VpnService anti-DPI tunnel powered by libciadpi.so (hufrea/byedpi @ 306b65d4) + libhev-socks5-tunnel.so (2.21.0).",
-                      "Top 5 Russian cellular benchmark v2 strategies with mandatory -X IPv4-only prefix, post-connect TCP_MAXSEG=128 hook, and verified Russian DoH -> DoT -> TCP:53 DNS proxy.",
-                      "Per-app split tunneling (Exclude & Include-only modes) with one-tap 'Exclude Russian Apps' preset (Yandex, Sber, T-Bank, Alfa, VTB, Gosuslugi, Ozon, Wildberries, VK, Avito).",
-                      "Zero-interruption background network adaptation (:probe process), Liquid Glass Material 3 UI with 8 accent themes, Quick Settings tile, 11 languages, and GitHub auto-updates."
+                      "Unified Dual-Engine VPN: Built-in Zero-Server Anti-DPI (libciadpi.so) + Full Multi-Protocol VPN Client (sing-box 1.14.13) in one app.",
+                      "Seamless import for Mavix VPN, Telegram bots, V2Ray, Clash/Mihomo YAML, WireGuard .conf, QR codes, and deep links (vless://, vmess://, trojan://, ss://, hy2://, tuic://, wireguard://, anytls://, sub://, v2raytun://, happ://, hiddify://, nekobox://).",
+                      "Hybrid Anti-DPI Shield: optionally dial imported TCP VPN servers through local libciadpi.so to punch through DPI blocks.",
+                      "Full NekoBox/V2Ray toolkit: subscription traffic & expiry bars, batch TCP Ping & real URL Test, multi-hop Proxy Chains, Bypass RU & LAN / Global / Ad-Block routing presets, custom domain/IP rules, TLS Fragment, h2mux, Allow LAN, Clash API live connections, core logs, and JSON backup/restore."
                   ]
               }
           }
@@ -187,7 +190,7 @@ jobs:
       - name: Publish GitHub Release (arm64-v8a + universal + nvpn.json, zero .idsig)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ github.event.inputs.release_tag || 'v1.0.0' }}
+          RELEASE_TAG: ${{ github.event.inputs.release_tag || 'v2.0.0' }}
           DEVELOPER_ONLY: ${{ github.event.inputs.developer_only || 'false' }}
           NVPN_VER: ${{ env.NVPN_VER }}
           KEYSTORE_SHA256: ${{ env.KEYSTORE_SHA256 }}
@@ -204,18 +207,18 @@ jobs:
           fi
 
           NOTES="$(cat <<EOF
-          ### NVPN \`$VER\` — Zero-Root Android Anti-DPI Tunnel
-          - **Proven DPI-Bypass Engine:** \`libciadpi.so\` (\`hufrea/byedpi @ 306b65d4\`) with post-connect \`--tubr-mss\` (\`TCP_MAXSEG=128\` → \`1460\`), \`--tubr-wclamp\`, non-root ICMP AutoTTL probe, and JNI \`VpnService.protect()\` socket protection.
-          - **Native TUN Forwarder:** \`libhev-socks5-tunnel.so\` (\`2.21.0\`) with in-tunnel DNS interception (\`DoH → DoT :853 → TCP:53\`, strict IPv4-only) and clean QUIC \`UDP:443\` drop.
-          - **Verified Russian Cellular Top 5 Strategies (mandatory \`-X\` IPv4-only):**
-            1. **Dense Step Split 1:8:1 + TLSRec** *(default, Score 2785)*
-            2. **Wide Step Split 5:8:2 (IPv4) + TLSRec** *(Score 2778)*
-            3. **OOB 1 + End-of-SNI TLSRec** *(Score 2709, fastest GGC 242 ms)*
-            4. **Kernel MSS 128 + Step Split** *(Score 2703, PQ-TLS ready)*
-            5. **Smart Multi-Chain (Auto)** *(4-family failover)*
-          - **Per-App Split Tunneling:** OS-level Exclude (default) & Include-only modes with one-tap **Exclude Russian Apps** preset (Yandex, Sber, T-Bank, Alfa, VTB, Gosuslugi, Ozon, Wildberries, VK, Avito, etc.).
-          - **TUBR-Grade UX:** Material 3 Liquid Glass floating nav bar with animated scan-progress fill, 8 accent themes, Quick Settings tile, zero-interruption \`:probe\` network auto-adaptation, 11 languages, and GitHub auto-updates.
-          - **Permanent Release Signing Key (SHA-256):** \`$KEYSTORE_SHA256\`
+          ### NVPN \`$VER\` — Unified Zero-Root Anti-DPI + Full Multi-Protocol VPN Client
+          One app for **zero-server DPI bypass** AND **Mavix VPN / V2Ray / WireGuard / Hysteria2** subscriptions!
+
+          - **Built-in Zero-Server Anti-Block:** \`libciadpi.so\` (\`hufrea/byedpi @ 306b65d4\`) with proven Russian cellular Top 5 strategies (mandatory \`-X\` IPv4-only, post-connect \`TCP_MAXSEG=128\`, ICMP AutoTTL, DoH → DoT → TCP:53 DNS proxy, and background \`:probe\` auto-network adaptation).
+          - **Full Multi-Protocol VPN Core (\`sing-box 1.14.13\`):**
+            - Protocols: **VLESS (REALITY / XTLS-Vision / WS / gRPC / HTTPUpgrade)**, **VMess**, **Trojan**, **Shadowsocks**, **Hysteria2 / Hysteria1**, **TUIC**, **WireGuard**, **AnyTLS**, **SOCKS5**, **HTTP**, **SSH**, **Multi-Hop Proxy Chains**, and **Custom JSON**.
+            - One-tap import for **Mavix VPN** & Telegram bot subscriptions (auto-reads traffic used/total & expiry headers), clipboard, QR scanner/generator, config files, and deep links (\`vless://\`, \`hy2://\`, \`sub://\`, \`v2raytun://\`, \`happ://\`, \`hiddify://\`, \`nekobox://\`, \`clash://\`).
+            - **Hybrid Anti-DPI Shield:** optionally detour imported TCP VPN servers through local \`libciadpi.so\` so even DPI-throttled VPN servers connect cleanly!
+          - **Routing, Split Tunneling & Diagnostics:**
+            - OS-level Per-App Split Tunneling (Exclude & Include-only modes) + one-tap **Exclude Russian Apps** preset.
+            - Domain/IP Routing presets (**Bypass RU & LAN**, **Global**, **Direct**), Ad-Block toggle, Custom Rules, TLS ClientHello Fragmentation, \`h2mux\`, Allow LAN proxy sharing, Live Clash API Connections, Core Logs, and JSON Backup/Restore.
+          - **Permanent Release Signing Key (SHA-256):** \`$KEYSTORE_SHA256\` (installs cleanly in-place over \`v1.0.0\`).
 
           ### Direct Downloads
           - **Most modern Android phones:** \`NVPN_${VER}_arm64-v8a.apk\`

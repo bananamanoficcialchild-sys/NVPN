@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Scaffold
@@ -33,11 +34,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import io.github.bananamanoficcialchild.nvpn.R
 import io.github.bananamanoficcialchild.nvpn.ui.components.LiquidGlassNavBar
 import io.github.bananamanoficcialchild.nvpn.ui.components.NavTabItem
-import io.github.bananamanoficcialchild.nvpn.ui.screens.AppsScreen
+import io.github.bananamanoficcialchild.nvpn.ui.screens.AppsAndRulesScreen
 import io.github.bananamanoficcialchild.nvpn.ui.screens.HomeScreen
+import io.github.bananamanoficcialchild.nvpn.ui.screens.ProfilesScreen
 import io.github.bananamanoficcialchild.nvpn.ui.screens.SettingsScreen
 import io.github.bananamanoficcialchild.nvpn.ui.theme.NvpnTheme
 import io.github.bananamanoficcialchild.nvpn.vpn.NvpnState
@@ -49,6 +53,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private val viewModel: NvpnViewModel by viewModels()
+    private val selectedTabState = mutableIntStateOf(0)
 
     private val vpnConsentLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -66,17 +71,73 @@ class MainActivity : ComponentActivity() {
         proceedToConnectVpn()
     }
 
+    private val qrScanLauncher = registerForActivityResult(ScanContract()) { result ->
+        val contents = result?.contents
+        if (!contents.isNullOrBlank()) {
+            viewModel.importFromText(contents)
+            selectedTabState.intValue = 1
+        }
+    }
+
+    private val importFileLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            try {
+                val text = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
+                viewModel.importFromText(text)
+                selectedTabState.intValue = 1
+            } catch (t: Throwable) {
+                viewModel.showToast("Failed to read file: ${t.message}")
+            }
+        }
+    }
+
+    private val restoreBackupLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            try {
+                val text = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
+                if (!viewModel.importBackupJson(text)) {
+                    viewModel.showToast("Invalid NVPN backup JSON file")
+                }
+            } catch (t: Throwable) {
+                viewModel.showToast("Restore failed: ${t.message}")
+            }
+        }
+    }
+
+    private val exportBackupLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            try {
+                contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(viewModel.exportBackupJson().toByteArray(Charsets.UTF_8))
+                }
+                viewModel.showToast("Backup exported")
+            } catch (t: Throwable) {
+                viewModel.showToast("Export failed: ${t.message}")
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        if (intent?.getBooleanExtra(EXTRA_AUTO_CONNECT, false) == true) {
-            requestConnectVpn()
-        }
+        handleIncomingIntent(intent)
 
         setContent {
             val vpnState by viewModel.vpnState.collectAsState()
             val prefs by viewModel.prefs.collectAsState()
+            val nekoStore by viewModel.nekoStore.collectAsState()
+            val selectedGroupId by viewModel.selectedGroupId.collectAsState()
+            val nekoBusy by viewModel.nekoBusy.collectAsState()
+            val latencyTesting by viewModel.latencyTesting.collectAsState()
+            val liveConnections by viewModel.liveConnections.collectAsState()
+            val coreLogs by viewModel.coreLogs.collectAsState()
             val apps by viewModel.installedApps.collectAsState()
             val appsLoading by viewModel.appsLoading.collectAsState()
             val iconCache by viewModel.iconCache.collectAsState()
@@ -86,7 +147,7 @@ class MainActivity : ComponentActivity() {
             val diagnostics by viewModel.diagnostics.collectAsState()
             val toastMsg by viewModel.statusToast.collectAsState()
 
-            var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+            var selectedTab by remember { selectedTabState }
             val snackbarHostState = remember { SnackbarHostState() }
 
             LaunchedEffect(toastMsg) {
@@ -102,8 +163,9 @@ class MainActivity : ComponentActivity() {
             ) {
                 val tabs = listOf(
                     NavTabItem(0, stringResource(R.string.nav_home), Icons.Rounded.Shield),
-                    NavTabItem(1, stringResource(R.string.nav_apps), Icons.Rounded.Apps),
-                    NavTabItem(2, stringResource(R.string.nav_settings), Icons.Rounded.Tune)
+                    NavTabItem(1, stringResource(R.string.nav_profiles), Icons.Rounded.Hub),
+                    NavTabItem(2, stringResource(R.string.nav_apps), Icons.Rounded.Apps),
+                    NavTabItem(3, stringResource(R.string.nav_settings), Icons.Rounded.Tune)
                 )
 
                 Scaffold(
@@ -119,20 +181,53 @@ class MainActivity : ComponentActivity() {
                             0 -> HomeScreen(
                                 vpnState = vpnState,
                                 prefs = prefs,
+                                nekoStore = nekoStore,
                                 updateInfo = updateInfo,
                                 updateProgress = updateProgress,
                                 onToggleVpn = { toggleVpn() },
                                 onScanStrategies = { viewModel.scanAllStrategies() },
-                                onOpenAppsTab = { selectedTab = 1 },
-                                onOpenSettingsTab = { selectedTab = 2 },
+                                onOpenProfilesTab = { selectedTab = 1 },
+                                onOpenAppsTab = { selectedTab = 2 },
+                                onOpenSettingsTab = { selectedTab = 3 },
                                 onInstallUpdate = { viewModel.installAvailableUpdate() },
                                 contentPadding = innerPadding
                             )
-                            1 -> AppsScreen(
+                            1 -> ProfilesScreen(
+                                nekoStore = nekoStore,
+                                selectedGroupId = selectedGroupId,
+                                nekoBusy = nekoBusy,
+                                latencyTesting = latencyTesting,
+                                onSelectGroup = { viewModel.selectGroupFilter(it) },
+                                onSelectProfile = { viewModel.selectProfile(it) },
+                                onImportClipboard = { viewModel.importFromText(it) },
+                                onAddSubscription = { name, url -> viewModel.addOrUpdateSubscription(name, url) },
+                                onRefreshSubscription = { viewModel.refreshSubscription(it) },
+                                onRefreshAllSubscriptions = { viewModel.refreshAllSubscriptions() },
+                                onDeleteGroup = { viewModel.deleteGroup(it) },
+                                onScanQrCode = { launchQrScanner() },
+                                onImportFile = { importFileLauncher.launch(arrayOf("*/*")) },
+                                onExportBackup = { exportBackupLauncher.launch("nvpn-backup.json") },
+                                onRestoreBackup = { restoreBackupLauncher.launch(arrayOf("application/json", "*/*")) },
+                                onSaveProfile = { viewModel.saveProfile(it) },
+                                onDeleteProfile = { viewModel.deleteProfile(it) },
+                                onToggleProfileShield = { viewModel.toggleProfileShield(it) },
+                                onTestSingleProfile = { id, urlTest -> viewModel.testSingleProfileLatency(id, urlTest) },
+                                onTestGroupLatency = { gid, urlTest -> viewModel.testVisibleProfilesLatency(gid, urlTest) },
+                                onSortByLatency = { viewModel.sortProfilesByLatency() },
+                                onSelectFastest = { viewModel.selectFastestProfile(it) },
+                                onRemoveDuplicates = { viewModel.removeDuplicateProfiles() },
+                                onClearUnavailable = { viewModel.clearUnavailableProfiles() },
+                                onCopyToast = { viewModel.showToast(it) },
+                                contentPadding = innerPadding
+                            )
+                            2 -> AppsAndRulesScreen(
                                 apps = apps,
                                 appsLoading = appsLoading,
                                 iconCache = iconCache,
                                 prefs = prefs,
+                                nekoStore = nekoStore,
+                                liveConnections = liveConnections,
+                                coreLogs = coreLogs,
                                 onEnsureIcon = { viewModel.ensureAppIconLoaded(it) },
                                 onSetTunnelMode = { viewModel.setTunnelMode(it) },
                                 onSetShowSystemApps = { viewModel.setShowSystemApps(it) },
@@ -141,12 +236,21 @@ class MainActivity : ComponentActivity() {
                                     val count = viewModel.applyExcludeRussianAppsPreset()
                                     viewModel.showToast(getString(R.string.toast_russian_apps_excluded, count))
                                 },
-                                onClearRules = { viewModel.clearPerAppRules() },
+                                onClearPerAppRules = { viewModel.clearPerAppRules() },
+                                onUpdateCoreSettings = { viewModel.updateCoreSettings(it) },
+                                onAddCustomRule = { mt, v, a -> viewModel.addCustomRule(mt, v, a) },
+                                onToggleCustomRule = { viewModel.toggleCustomRule(it) },
+                                onDeleteCustomRule = { viewModel.deleteCustomRule(it) },
+                                onRefreshConnections = { viewModel.refreshLiveConnections() },
+                                onCloseAllConnections = { viewModel.closeAllLiveConnections() },
+                                onClearLogs = { viewModel.clearCoreLogs() },
+                                onCopyToast = { viewModel.showToast(it) },
                                 contentPadding = innerPadding
                             )
                             else -> SettingsScreen(
                                 vpnState = vpnState,
                                 prefs = prefs,
+                                coreSettings = nekoStore.coreSettings,
                                 diagnostics = diagnostics,
                                 updateInfo = updateInfo,
                                 updateChecking = updateChecking,
@@ -158,6 +262,9 @@ class MainActivity : ComponentActivity() {
                                 onSetAccentPreset = { viewModel.setAccentPreset(it) },
                                 onSetDarkMode = { viewModel.setDarkMode(it) },
                                 onSetDeveloperUpdates = { viewModel.setDeveloperUpdates(it) },
+                                onUpdateCoreSettings = { viewModel.updateCoreSettings(it) },
+                                onExportBackup = { exportBackupLauncher.launch("nvpn-backup.json") },
+                                onRestoreBackup = { restoreBackupLauncher.launch(arrayOf("application/json", "*/*")) },
                                 onRunDiagnostics = { viewModel.runDnsAndTtlDiagnostics() },
                                 onCheckUpdates = { viewModel.checkForUpdates(silent = false) },
                                 onInstallUpdate = { viewModel.installAvailableUpdate() },
@@ -180,9 +287,31 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        handleIncomingIntent(intent)
+    }
+
+    private fun handleIncomingIntent(intent: Intent?) {
+        if (intent == null) return
         if (intent.getBooleanExtra(EXTRA_AUTO_CONNECT, false)) {
             requestConnectVpn()
         }
+        if (intent.action == Intent.ACTION_VIEW) {
+            val dataStr = intent.dataString
+            if (!dataStr.isNullOrBlank()) {
+                viewModel.importFromText(dataStr, autoSelectFirst = true)
+                selectedTabState.intValue = 1
+            }
+        }
+    }
+
+    private fun launchQrScanner() {
+        val opts = ScanOptions().apply {
+            setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+            setPrompt(getString(R.string.action_scan_qr))
+            setBeepEnabled(false)
+            setOrientationLocked(false)
+        }
+        qrScanLauncher.launch(opts)
     }
 
     private fun toggleVpn() {

@@ -69,4 +69,19 @@
     <string name="notif_title_active">NVPN 运行中</string>
     <string name="notif_body_exclude">%1$s · %2$d 个直连</string>
     <string name="notif_body_include">%1$s · %2$d 个绕过</string>
+
+    <string name="nav_profiles">节点</string>
+    <string name="card_active_profile">当前隧道</string>
+    <string name="stats_engine">核心</string>
+    <string name="subtab_apps">分应用</string>
+    <string name="subtab_routing">路由规则</string>
+    <string name="subtab_logs">日志</string>
+    <string name="profiles_title">节点与订阅</string>
+    <string name="action_import">导入</string>
+    <string name="action_import_clipboard">剪贴板</string>
+    <string name="action_add_subscription">订阅链接</string>
+    <string name="action_scan_qr">扫码</string>
+    <string name="action_save">保存</string>
+    <string name="action_copy">复制</string>
+    <string name="section_vpn_core">VPN 核心 (sing-box 1.14)</string>
 </resources>

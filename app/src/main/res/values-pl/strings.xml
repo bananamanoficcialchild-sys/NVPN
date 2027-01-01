@@ -69,4 +69,16 @@
     <string name="notif_title_active">NVPN aktywne</string>
     <string name="notif_body_exclude">%1$s · %2$d bezpośrednio</string>
     <string name="notif_body_include">%1$s · %2$d przez NVPN</string>
+
+    <string name="nav_profiles">Profile</string>
+    <string name="card_active_profile">Aktywny tunel</string>
+    <string name="stats_engine">Silnik</string>
+    <string name="subtab_apps">Aplikacje</string>
+    <string name="subtab_routing">Routing</string>
+    <string name="subtab_logs">Logi</string>
+    <string name="profiles_title">Profile i VPN</string>
+    <string name="action_import">Importuj</string>
+    <string name="action_save">Zapisz</string>
+    <string name="action_copy">Kopiuj</string>
+    <string name="section_vpn_core">Silnik VPN (sing-box 1.14)</string>
 </resources>

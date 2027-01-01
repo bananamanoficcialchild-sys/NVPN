@@ -11,11 +11,13 @@ import android.service.quicksettings.TileService
 import io.github.bananamanoficcialchild.nvpn.R
 import io.github.bananamanoficcialchild.nvpn.core.NvpnPrefs
 import io.github.bananamanoficcialchild.nvpn.core.NvpnStrategies
+import io.github.bananamanoficcialchild.nvpn.nekoray.NekoRepository
+import io.github.bananamanoficcialchild.nvpn.nekoray.ProfileType
 import io.github.bananamanoficcialchild.nvpn.ui.MainActivity
 
 /**
  * Android Quick Settings Tile for one-tap NVPN toggle directly from the notification shade,
- * displaying the active DPI bypass strategy as the tile subtitle on Android 10+.
+ * displaying the active Anti-DPI strategy or imported NekoRay/Mavix profile name as subtitle.
  */
 class NvpnTileService : TileService() {
     companion object {
@@ -73,8 +75,13 @@ class NvpnTileService : TileService() {
         tile.state = if (active) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         tile.label = getString(R.string.app_name)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val strategy = NvpnStrategies.byId(NvpnPrefs.getStrategyId(this))
-            tile.subtitle = if (active) strategy.shortName else getString(R.string.status_disconnected)
+            val profile = NekoRepository.load(this).activeProfile()
+            val activeLabel = if (profile.type == ProfileType.BUILTIN_ANTIDPI) {
+                NvpnStrategies.byId(NvpnPrefs.getStrategyId(this)).shortName
+            } else {
+                profile.name
+            }
+            tile.subtitle = if (active) activeLabel else getString(R.string.status_disconnected)
         }
         tile.updateTile()
     }

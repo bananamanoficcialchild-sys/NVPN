@@ -39,6 +39,9 @@ object NativeTunForwarder {
     @JvmStatic
     private external fun TProxySetDnsPort(port: Int)
 
+    @JvmStatic
+    private external fun TProxySetDropNonDnsUdp(drop: Boolean)
+
     data class TrafficStats(
         val txPackets: Long,
         val txBytes: Long,
@@ -92,12 +95,13 @@ misc:
 """.trimIndent() + "\n"
 
     @Synchronized
-    fun start(configFile: File, tunFd: Int, dnsPort: Int): Boolean {
+    fun start(configFile: File, tunFd: Int, dnsPort: Int, dropNonDnsUdp: Boolean = true): Boolean {
         if (!available || tunFd < 0) return false
         return try {
             TProxySetDnsPort(dnsPort)
+            TProxySetDropNonDnsUdp(dropNonDnsUdp)
             val ok = TProxyStartService(configFile.absolutePath, tunFd)
-            safeLog("hev-socks5-tunnel started=$ok (fd=$tunFd, dnsPort=$dnsPort)")
+            safeLog("hev-socks5-tunnel started=$ok (fd=$tunFd, dnsPort=$dnsPort, dropNonDnsUdp=$dropNonDnsUdp)")
             ok
         } catch (t: Throwable) {
             safeLog("TProxyStartService failed: ${t.message}")
@@ -111,6 +115,7 @@ misc:
         return try {
             val ok = TProxyStopService()
             TProxySetDnsPort(0)
+            TProxySetDropNonDnsUdp(false)
             safeLog("hev-socks5-tunnel stopped=$ok")
             ok
         } catch (t: Throwable) {

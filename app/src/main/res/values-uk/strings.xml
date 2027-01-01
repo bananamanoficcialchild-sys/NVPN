@@ -69,4 +69,22 @@
     <string name="notif_title_active">NVPN активний</string>
     <string name="notif_body_exclude">%1$s · %2$d напряму</string>
     <string name="notif_body_include">%1$s · %2$d через NVPN</string>
+
+    <string name="nav_profiles">Профілі</string>
+    <string name="card_active_profile">Активний тунель</string>
+    <string name="stats_engine">Ядро</string>
+    <string name="subtab_apps">Додатки</string>
+    <string name="subtab_routing">Маршрути</string>
+    <string name="subtab_logs">Логи</string>
+    <string name="profiles_title">Профілі та VPN</string>
+    <string name="profiles_subtitle">%1$d профілів · Вбудований Анти-DPI + Mavix/V2Ray/WG</string>
+    <string name="action_import">Імпорт</string>
+    <string name="action_import_clipboard">З буфера</string>
+    <string name="action_add_subscription">Підписка</string>
+    <string name="action_scan_qr">Сканувати QR</string>
+    <string name="action_save">Зберегти</string>
+    <string name="action_copy">Копіювати</string>
+    <string name="action_refresh">Оновити</string>
+    <string name="action_delete">Видалити</string>
+    <string name="section_vpn_core">Ядро VPN (sing-box 1.14)</string>
 </resources>

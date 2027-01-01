@@ -5,7 +5,7 @@ plugins {
 }
 
 val nvpnVersionName: String = (project.findProperty("nvpnVersionName") as String?)
-    ?.trim()?.takeIf { it.isNotEmpty() } ?: "1.0.0"
+    ?.trim()?.takeIf { it.isNotEmpty() } ?: "2.0.0"
 val nvpnVersionCode: Int = (project.findProperty("nvpnVersionCode") as String?)
     ?.trim()?.toIntOrNull() ?: run {
     val parts = nvpnVersionName.removePrefix("v").split(".")
@@ -103,7 +103,8 @@ android {
 
     packaging {
         jniLibs {
-            useLegacyPackaging = false
+            // Required on Android 10-16 so libsingbox.so is extracted to nativeLibraryDir with +x permission
+            useLegacyPackaging = true
         }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -119,6 +120,13 @@ android {
             if (!hostLibDir.isNullOrBlank()) {
                 it.systemProperty("nvpn.hostLibDir", hostLibDir)
                 it.systemProperty("java.library.path", hostLibDir)
+            }
+            val singboxBin = System.getProperty("nvpn.singbox.bin")
+                ?: System.getProperty("nvpn.singboxBin")
+                ?: System.getenv("NVPN_SINGBOX_BIN")
+            if (!singboxBin.isNullOrBlank()) {
+                it.systemProperty("nvpn.singbox.bin", singboxBin)
+                it.systemProperty("nvpn.singboxBin", singboxBin)
             }
         }
     }
@@ -140,6 +148,8 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.google.zxing:core:3.5.3")
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")

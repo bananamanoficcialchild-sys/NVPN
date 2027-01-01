@@ -8,6 +8,8 @@
 -keepclasseswithmembernames class * {
     native <methods>;
 }
+-keep class com.journeyapps.barcodescanner.** { *; }
+-dontwarn com.google.zxing.**
 -dontwarn okhttp3.**
 -dontwarn okio.**
 -dontwarn org.conscrypt.**

@@ -16,6 +16,19 @@ import io.github.bananamanoficcialchild.nvpn.core.NativeCiadpi
 import io.github.bananamanoficcialchild.nvpn.core.NvpnPrefs
 import io.github.bananamanoficcialchild.nvpn.core.NvpnStrategies
 import io.github.bananamanoficcialchild.nvpn.dns.NvpnDnsResolver
+import io.github.bananamanoficcialchild.nvpn.nekoray.CustomRouteRule
+import io.github.bananamanoficcialchild.nvpn.nekoray.LiveConnectionInfo
+import io.github.bananamanoficcialchild.nvpn.nekoray.NekoCoreSettings
+import io.github.bananamanoficcialchild.nvpn.nekoray.NekoLatencyTester
+import io.github.bananamanoficcialchild.nvpn.nekoray.NekoRepository
+import io.github.bananamanoficcialchild.nvpn.nekoray.NekoSubscriptionFetcher
+import io.github.bananamanoficcialchild.nvpn.nekoray.NekoUriParser
+import io.github.bananamanoficcialchild.nvpn.nekoray.ProfileGroup
+import io.github.bananamanoficcialchild.nvpn.nekoray.ProfileType
+import io.github.bananamanoficcialchild.nvpn.nekoray.ProxyProfile
+import io.github.bananamanoficcialchild.nvpn.nekoray.RouteAction
+import io.github.bananamanoficcialchild.nvpn.nekoray.RouteMatchType
+import io.github.bananamanoficcialchild.nvpn.nekoray.SingBoxEngine
 import io.github.bananamanoficcialchild.nvpn.update.UpdateChecker
 import io.github.bananamanoficcialchild.nvpn.update.UpdateManifestParser
 import io.github.bananamanoficcialchild.nvpn.vpn.NvpnState
@@ -28,6 +41,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.UUID
 
 data class InstalledAppItem(
     val packageName: String,
@@ -60,9 +74,25 @@ class NvpnViewModel(application: Application) : AndroidViewModel(application) {
     private val appCtx = application.applicationContext
 
     val vpnState: StateFlow<NvpnState.Snapshot> = NvpnState.state
+    val coreLogs: StateFlow<List<String>> = SingBoxEngine.logs
 
     private val _prefs = MutableStateFlow(loadPrefs())
     val prefs: StateFlow<UiPrefsSnapshot> = _prefs.asStateFlow()
+
+    private val _nekoStore = MutableStateFlow(NekoRepository.load(appCtx))
+    val nekoStore: StateFlow<NekoRepository.StoreSnapshot> = _nekoStore.asStateFlow()
+
+    private val _selectedGroupId = MutableStateFlow(GROUP_FILTER_ALL)
+    val selectedGroupId: StateFlow<String> = _selectedGroupId.asStateFlow()
+
+    private val _nekoBusy = MutableStateFlow(false)
+    val nekoBusy: StateFlow<Boolean> = _nekoBusy.asStateFlow()
+
+    private val _latencyTesting = MutableStateFlow(false)
+    val latencyTesting: StateFlow<Boolean> = _latencyTesting.asStateFlow()
+
+    private val _liveConnections = MutableStateFlow<List<LiveConnectionInfo>>(emptyList())
+    val liveConnections: StateFlow<List<LiveConnectionInfo>> = _liveConnections.asStateFlow()
 
     private val _installedApps = MutableStateFlow<List<InstalledAppItem>>(emptyList())
     val installedApps: StateFlow<List<InstalledAppItem>> = _installedApps.asStateFlow()
@@ -88,7 +118,12 @@ class NvpnViewModel(application: Application) : AndroidViewModel(application) {
     private val _diagnostics = MutableStateFlow(DiagnosticReport())
     val diagnostics: StateFlow<DiagnosticReport> = _diagnostics.asStateFlow()
 
+    companion object {
+        const val GROUP_FILTER_ALL = "__ALL__"
+    }
+
     init {
+        syncActiveProfileIntoState(_nekoStore.value)
         refreshInstalledApps()
         checkForUpdates(silent = true)
     }
@@ -106,6 +141,26 @@ class NvpnViewModel(application: Application) : AndroidViewModel(application) {
         showSystemApps = NvpnPrefs.isShowSystemApps(appCtx)
     )
 
+    private fun updateStore(transform: (NekoRepository.StoreSnapshot) -> NekoRepository.StoreSnapshot): NekoRepository.StoreSnapshot {
+        val next = transform(_nekoStore.value)
+        NekoRepository.save(appCtx, next)
+        val reloaded = NekoRepository.load(appCtx)
+        _nekoStore.value = reloaded
+        syncActiveProfileIntoState(reloaded)
+        return reloaded
+    }
+
+    private fun syncActiveProfileIntoState(store: NekoRepository.StoreSnapshot) {
+        val active = store.activeProfile()
+        NvpnState.update {
+            it.copy(
+                activeProfileId = active.id,
+                activeProfileName = active.name,
+                activeProfileType = active.type
+            )
+        }
+    }
+
     fun clearToast() {
         _statusToast.value = null
     }
@@ -113,6 +168,411 @@ class NvpnViewModel(application: Application) : AndroidViewModel(application) {
     fun showToast(msg: String) {
         _statusToast.value = msg
     }
+
+    // -------------------------------------------------------------------------
+    // NekoRay / NekoBox / Mavix Profile & Subscription Management
+    // -------------------------------------------------------------------------
+
+    fun selectGroupFilter(groupId: String) {
+        _selectedGroupId.value = groupId
+    }
+
+    fun selectProfile(profileId: String) {
+        val current = _nekoStore.value
+        if (current.profiles.none { it.id == profileId }) return
+        val changed = current.activeProfileId != profileId
+        updateStore { it.copy(activeProfileId = profileId) }
+        if (changed && NvpnState.isConnectedOrConnecting()) {
+            NvpnVpnService.reloadVpnIfRunning(appCtx)
+        }
+    }
+
+    fun importFromText(rawText: String, targetGroupId: String? = null, autoSelectFirst: Boolean = false) {
+        val trimmed = rawText.trim()
+        if (trimmed.isEmpty()) {
+            showToast("Clipboard is empty")
+            return
+        }
+        val groupForProfiles = targetGroupId
+            ?.takeIf { it != GROUP_FILTER_ALL && it != ProfileGroup.GROUP_ID_BUILTIN }
+            ?: ProfileGroup.GROUP_ID_DEFAULT
+
+        when (val res = NekoUriParser.parseAny(trimmed, groupForProfiles)) {
+            is NekoUriParser.ImportResult.SubscriptionUrl -> {
+                addOrUpdateSubscription(
+                    name = res.suggestedName ?: "Subscription",
+                    url = res.url,
+                    autoSelectFirst = autoSelectFirst
+                )
+            }
+            is NekoUriParser.ImportResult.Profiles -> {
+                val imported = res.items
+                val next = updateStore { snap ->
+                    val nextActive = if (autoSelectFirst && imported.isNotEmpty()) imported.first().id else snap.activeProfileId
+                    snap.copy(
+                        profiles = snap.profiles + imported,
+                        activeProfileId = nextActive
+                    )
+                }
+                if (autoSelectFirst && imported.isNotEmpty() && NvpnState.isConnectedOrConnecting()) {
+                    NvpnVpnService.reloadVpnIfRunning(appCtx)
+                }
+                _selectedGroupId.value = groupForProfiles
+                showToast("Imported ${imported.size} profile(s) · total ${next.profiles.size}")
+            }
+            is NekoUriParser.ImportResult.Error -> {
+                showToast("Import failed: ${res.message}")
+            }
+        }
+    }
+
+    fun addOrUpdateSubscription(
+        name: String,
+        url: String,
+        userAgent: String = ProfileGroup.DEFAULT_SUB_UA,
+        autoSelectFirst: Boolean = false
+    ) {
+        val cleanUrl = url.trim()
+        if (!cleanUrl.startsWith("http://", ignoreCase = true) && !cleanUrl.startsWith("https://", ignoreCase = true)) {
+            showToast("Subscription URL must start with http:// or https://")
+            return
+        }
+        viewModelScope.launch {
+            _nekoBusy.value = true
+            val existing = _nekoStore.value.groups.firstOrNull { it.subscriptionUrl.equals(cleanUrl, ignoreCase = true) }
+            val groupId = existing?.id ?: UUID.randomUUID().toString()
+            val result = NekoSubscriptionFetcher.fetchSubscription(cleanUrl, groupId, userAgent)
+            _nekoBusy.value = false
+            result.onSuccess { outcome ->
+                val resolvedName = outcome.profileTitle?.takeIf { it.isNotBlank() }
+                    ?: name.trim().ifBlank { existing?.name ?: "Subscription" }
+                val newGroup = ProfileGroup(
+                    id = groupId,
+                    name = resolvedName,
+                    subscriptionUrl = cleanUrl,
+                    userAgent = userAgent,
+                    autoUpdate = existing?.autoUpdate ?: true,
+                    lastUpdatedMs = System.currentTimeMillis(),
+                    subscriptionInfo = outcome.subscriptionInfo ?: existing?.subscriptionInfo,
+                    isBuiltIn = false
+                )
+                updateStore { snap ->
+                    val updatedGroups = if (existing != null) {
+                        snap.groups.map { if (it.id == groupId) newGroup else it }
+                    } else {
+                        snap.groups + newGroup
+                    }
+                    val keptProfiles = snap.profiles.filter { it.groupId != groupId }
+                    val newProfiles = keptProfiles + outcome.profiles
+                    val nextActive = when {
+                        autoSelectFirst && outcome.profiles.isNotEmpty() -> outcome.profiles.first().id
+                        newProfiles.any { it.id == snap.activeProfileId } -> snap.activeProfileId
+                        else -> ProxyProfile.PROFILE_ID_BUILTIN_ANTIDPI
+                    }
+                    snap.copy(groups = updatedGroups, profiles = newProfiles, activeProfileId = nextActive)
+                }
+                _selectedGroupId.value = groupId
+                showToast("$resolvedName: ${outcome.profiles.size} servers updated")
+            }.onFailure { err ->
+                showToast("Subscription error: ${err.message}")
+            }
+        }
+    }
+
+    fun refreshSubscription(groupId: String) {
+        val group = _nekoStore.value.groups.firstOrNull { it.id == groupId } ?: return
+        if (!group.isSubscription) return
+        addOrUpdateSubscription(group.name, group.subscriptionUrl, group.userAgent)
+    }
+
+    fun refreshAllSubscriptions() {
+        val subGroups = _nekoStore.value.groups.filter { it.isSubscription }
+        if (subGroups.isEmpty()) {
+            showToast("No subscription groups to update")
+            return
+        }
+        viewModelScope.launch {
+            _nekoBusy.value = true
+            var okCount = 0
+            var totalServers = 0
+            for (g in subGroups) {
+                val res = NekoSubscriptionFetcher.fetchSubscription(g.subscriptionUrl, g.id, g.userAgent)
+                res.onSuccess { outcome ->
+                    okCount++
+                    totalServers += outcome.profiles.size
+                    val updatedGroup = g.copy(
+                        name = outcome.profileTitle?.takeIf { it.isNotBlank() } ?: g.name,
+                        lastUpdatedMs = System.currentTimeMillis(),
+                        subscriptionInfo = outcome.subscriptionInfo ?: g.subscriptionInfo
+                    )
+                    updateStore { snap ->
+                        val groups = snap.groups.map { if (it.id == g.id) updatedGroup else it }
+                        val kept = snap.profiles.filter { it.groupId != g.id }
+                        snap.copy(groups = groups, profiles = kept + outcome.profiles)
+                    }
+                }
+            }
+            _nekoBusy.value = false
+            showToast("Updated $okCount/${subGroups.size} subscriptions ($totalServers servers)")
+        }
+    }
+
+    fun deleteGroup(groupId: String) {
+        if (groupId == ProfileGroup.GROUP_ID_BUILTIN || groupId == ProfileGroup.GROUP_ID_DEFAULT) return
+        val activeWasInGroup = _nekoStore.value.profiles.any { it.id == _nekoStore.value.activeProfileId && it.groupId == groupId }
+        updateStore { snap ->
+            snap.copy(
+                groups = snap.groups.filterNot { it.id == groupId },
+                profiles = snap.profiles.filterNot { it.groupId == groupId },
+                activeProfileId = if (activeWasInGroup) ProxyProfile.PROFILE_ID_BUILTIN_ANTIDPI else snap.activeProfileId
+            )
+        }
+        if (_selectedGroupId.value == groupId) {
+            _selectedGroupId.value = GROUP_FILTER_ALL
+        }
+        if (activeWasInGroup && NvpnState.isConnectedOrConnecting()) {
+            NvpnVpnService.reloadVpnIfRunning(appCtx)
+        }
+    }
+
+    fun saveProfile(profile: ProxyProfile) {
+        val isActive = _nekoStore.value.activeProfileId == profile.id
+        updateStore { snap ->
+            val exists = snap.profiles.any { it.id == profile.id }
+            val nextProfiles = if (exists) {
+                snap.profiles.map { if (it.id == profile.id) profile else it }
+            } else {
+                snap.profiles + profile
+            }
+            snap.copy(profiles = nextProfiles)
+        }
+        if (isActive && NvpnState.isConnectedOrConnecting()) {
+            NvpnVpnService.reloadVpnIfRunning(appCtx)
+        }
+    }
+
+    fun deleteProfile(profileId: String) {
+        if (profileId == ProxyProfile.PROFILE_ID_BUILTIN_ANTIDPI) return
+        val wasActive = _nekoStore.value.activeProfileId == profileId
+        updateStore { snap ->
+            snap.copy(
+                profiles = snap.profiles.filterNot { it.id == profileId },
+                activeProfileId = if (wasActive) ProxyProfile.PROFILE_ID_BUILTIN_ANTIDPI else snap.activeProfileId
+            )
+        }
+        if (wasActive && NvpnState.isConnectedOrConnecting()) {
+            NvpnVpnService.reloadVpnIfRunning(appCtx)
+        }
+    }
+
+    fun toggleProfileShield(profileId: String) {
+        val target = _nekoStore.value.profiles.firstOrNull { it.id == profileId } ?: return
+        if (target.type == ProfileType.BUILTIN_ANTIDPI) return
+        saveProfile(target.copy(shieldWithAntiDpi = !target.shieldWithAntiDpi))
+    }
+
+    fun testSingleProfileLatency(profileId: String, useUrlTest: Boolean) {
+        val snap = _nekoStore.value
+        val target = snap.profiles.firstOrNull { it.id == profileId } ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            val ms = if (useUrlTest) {
+                NekoLatencyTester.testUrlLatency(appCtx, target, snap.profiles, snap.coreSettings)
+            } else {
+                NekoLatencyTester.testTcpPing(target)
+            }
+            updateStore { s ->
+                s.copy(
+                    profiles = s.profiles.map { p ->
+                        if (p.id == profileId) p.copy(lastPingMs = ms, lastTestedAtMs = System.currentTimeMillis()) else p
+                    }
+                )
+            }
+            val label = if (ms >= 0) "${ms} ms" else "Timeout"
+            showToast("${target.name}: $label")
+        }
+    }
+
+    fun testVisibleProfilesLatency(groupFilter: String, useUrlTest: Boolean) {
+        if (_latencyTesting.value) return
+        val snap = _nekoStore.value
+        val targets = if (groupFilter == GROUP_FILTER_ALL) {
+            snap.profiles
+        } else {
+            snap.profiles.filter { it.groupId == groupFilter }
+        }
+        if (targets.isEmpty()) return
+
+        viewModelScope.launch {
+            _latencyTesting.value = true
+            var okCount = 0
+            NekoLatencyTester.batchTest(
+                context = appCtx,
+                targets = targets,
+                allProfiles = snap.profiles,
+                coreSettings = snap.coreSettings,
+                useUrlTest = useUrlTest
+            ) { id, ms ->
+                if (ms >= 0) okCount++
+                updateStore { s ->
+                    s.copy(
+                        profiles = s.profiles.map { p ->
+                            if (p.id == id) p.copy(lastPingMs = ms, lastTestedAtMs = System.currentTimeMillis()) else p
+                        }
+                    )
+                }
+            }
+            _latencyTesting.value = false
+            val mode = if (useUrlTest) "URL Test" else "TCP Ping"
+            showToast("$mode complete: $okCount/${targets.size} reachable")
+        }
+    }
+
+    fun sortProfilesByLatency() {
+        updateStore { snap ->
+            val builtin = snap.profiles.filter { it.id == ProxyProfile.PROFILE_ID_BUILTIN_ANTIDPI }
+            val rest = snap.profiles.filterNot { it.id == ProxyProfile.PROFILE_ID_BUILTIN_ANTIDPI }
+                .sortedWith(
+                    compareBy<ProxyProfile> { p ->
+                        when {
+                            p.lastPingMs >= 0 -> 0
+                            p.lastPingMs == -1 -> 1
+                            else -> 2
+                        }
+                    }.thenBy { if (it.lastPingMs >= 0) it.lastPingMs else Int.MAX_VALUE }
+                        .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
+                )
+            snap.copy(profiles = builtin + rest)
+        }
+        showToast("Profiles sorted by latency")
+    }
+
+    fun selectFastestProfile(groupFilter: String) {
+        val snap = _nekoStore.value
+        val candidates = (if (groupFilter == GROUP_FILTER_ALL) snap.profiles else snap.profiles.filter { it.groupId == groupFilter })
+            .filter { it.lastPingMs >= 0 }
+        val fastest = candidates.minByOrNull { it.lastPingMs }
+        if (fastest == null) {
+            showToast("Run Ping or URL Test first to find the fastest server")
+            return
+        }
+        selectProfile(fastest.id)
+        showToast("Selected fastest: ${fastest.name} (${fastest.lastPingMs} ms)")
+    }
+
+    fun removeDuplicateProfiles() {
+        var removed = 0
+        updateStore { snap ->
+            val seen = HashSet<String>()
+            val unique = mutableListOf<ProxyProfile>()
+            for (p in snap.profiles) {
+                if (p.id == ProxyProfile.PROFILE_ID_BUILTIN_ANTIDPI) {
+                    unique.add(p)
+                    continue
+                }
+                val key = "${p.type.key}|${p.server}|${p.port}|${p.uuid}|${p.password}|${p.method}|${p.sni}|${p.path}|${p.wgPeerPublicKey}"
+                if (seen.add(key)) {
+                    unique.add(p)
+                } else {
+                    removed++
+                }
+            }
+            snap.copy(profiles = unique)
+        }
+        showToast("Removed $removed duplicate profile(s)")
+    }
+
+    fun clearUnavailableProfiles() {
+        var removed = 0
+        updateStore { snap ->
+            val kept = snap.profiles.filter { p ->
+                val drop = p.id != ProxyProfile.PROFILE_ID_BUILTIN_ANTIDPI && p.lastPingMs == NekoLatencyTester.RESULT_FAILED
+                if (drop) removed++
+                !drop
+            }
+            val nextActive = if (kept.any { it.id == snap.activeProfileId }) snap.activeProfileId else ProxyProfile.PROFILE_ID_BUILTIN_ANTIDPI
+            snap.copy(profiles = kept, activeProfileId = nextActive)
+        }
+        showToast("Cleared $removed unreachable profile(s)")
+    }
+
+    fun updateCoreSettings(transform: (NekoCoreSettings) -> NekoCoreSettings) {
+        updateStore { it.copy(coreSettings = transform(it.coreSettings)) }
+        if (NvpnState.isConnectedOrConnecting() && _nekoStore.value.activeProfile().type != ProfileType.BUILTIN_ANTIDPI) {
+            NvpnVpnService.reloadVpnIfRunning(appCtx)
+        }
+    }
+
+    fun addCustomRule(matchType: RouteMatchType, value: String, action: RouteAction) {
+        val clean = value.trim()
+        if (clean.isEmpty()) return
+        val rule = CustomRouteRule(matchType = matchType, value = clean, action = action, enabled = true)
+        updateStore { it.copy(customRules = it.customRules + rule) }
+        if (NvpnState.isConnectedOrConnecting() && _nekoStore.value.activeProfile().type != ProfileType.BUILTIN_ANTIDPI) {
+            NvpnVpnService.reloadVpnIfRunning(appCtx)
+        }
+    }
+
+    fun toggleCustomRule(ruleId: String) {
+        updateStore { snap ->
+            snap.copy(
+                customRules = snap.customRules.map { r ->
+                    if (r.id == ruleId) r.copy(enabled = !r.enabled) else r
+                }
+            )
+        }
+        if (NvpnState.isConnectedOrConnecting() && _nekoStore.value.activeProfile().type != ProfileType.BUILTIN_ANTIDPI) {
+            NvpnVpnService.reloadVpnIfRunning(appCtx)
+        }
+    }
+
+    fun deleteCustomRule(ruleId: String) {
+        updateStore { snap ->
+            snap.copy(customRules = snap.customRules.filterNot { it.id == ruleId })
+        }
+        if (NvpnState.isConnectedOrConnecting() && _nekoStore.value.activeProfile().type != ProfileType.BUILTIN_ANTIDPI) {
+            NvpnVpnService.reloadVpnIfRunning(appCtx)
+        }
+    }
+
+    fun refreshLiveConnections() {
+        val port = vpnState.value.activeClashApiPort
+        if (port <= 0) {
+            _liveConnections.value = emptyList()
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            _liveConnections.value = SingBoxEngine.fetchLiveConnections(port)
+        }
+    }
+
+    fun closeAllLiveConnections() {
+        val port = vpnState.value.activeClashApiPort
+        if (port <= 0) return
+        viewModelScope.launch(Dispatchers.IO) {
+            SingBoxEngine.closeAllConnections(port)
+            _liveConnections.value = SingBoxEngine.fetchLiveConnections(port)
+        }
+    }
+
+    fun clearCoreLogs() {
+        SingBoxEngine.clearLogs()
+    }
+
+    fun exportBackupJson(): String = NekoRepository.toJson(_nekoStore.value)
+
+    fun importBackupJson(jsonText: String): Boolean {
+        val parsed = NekoRepository.fromJson(jsonText) ?: return false
+        NekoRepository.save(appCtx, parsed)
+        val reloaded = NekoRepository.load(appCtx)
+        _nekoStore.value = reloaded
+        syncActiveProfileIntoState(reloaded)
+        showToast("Restored ${reloaded.profiles.size} profiles & ${reloaded.customRules.size} rules")
+        return true
+    }
+
+    // -------------------------------------------------------------------------
+    // Per-App Split Tunneling, Strategies, Diagnostics & GitHub Auto-Updates
+    // -------------------------------------------------------------------------
 
     fun refreshInstalledApps() {
         viewModelScope.launch(Dispatchers.IO) {
@@ -184,10 +644,6 @@ class NvpnViewModel(application: Application) : AndroidViewModel(application) {
         _prefs.value = loadPrefs()
     }
 
-    /**
-     * Toggles whether [packageName] routes through NVPN Bypass or Direct depending on the active
-     * [AppRoutingPolicy.TunnelMode], and automatically reloads the active VPN tunnel.
-     */
     fun setAppRoutedViaNvpn(packageName: String, routeViaNvpn: Boolean) {
         val currentMode = _prefs.value.tunnelMode
         if (currentMode == AppRoutingPolicy.TunnelMode.EXCLUDE_SELECTED) {
@@ -203,10 +659,6 @@ class NvpnViewModel(application: Application) : AndroidViewModel(application) {
         NvpnVpnService.reloadVpnIfRunning(appCtx)
     }
 
-    /**
-     * One-tap "Exclude Russian Apps" preset: auto-detects installed Russian banking, government,
-     * marketplace, Yandex, VK, and carrier apps and routes them 100% directly.
-     */
     fun applyExcludeRussianAppsPreset(): Int {
         val installed = _installedApps.value.map { it.packageName }
         val detected = AppRoutingPolicy.detectInstalledRussianApps(installed, appCtx.packageName)
@@ -214,7 +666,6 @@ class NvpnViewModel(application: Application) : AndroidViewModel(application) {
             val merged = _prefs.value.directApps + detected
             NvpnPrefs.setDirectApps(appCtx, merged)
         } else {
-            // In Include-only mode, remove any Russian apps from the included list.
             val cleaned = _prefs.value.includedApps - detected
             NvpnPrefs.setIncludedApps(appCtx, cleaned)
         }

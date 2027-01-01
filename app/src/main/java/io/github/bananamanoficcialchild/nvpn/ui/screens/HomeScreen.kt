@@ -29,11 +29,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.NetworkCheck
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -60,6 +61,8 @@ import androidx.compose.ui.unit.sp
 import io.github.bananamanoficcialchild.nvpn.R
 import io.github.bananamanoficcialchild.nvpn.core.AppRoutingPolicy
 import io.github.bananamanoficcialchild.nvpn.core.NvpnStrategies
+import io.github.bananamanoficcialchild.nvpn.nekoray.NekoRepository
+import io.github.bananamanoficcialchild.nvpn.nekoray.ProfileType
 import io.github.bananamanoficcialchild.nvpn.ui.UiPrefsSnapshot
 import io.github.bananamanoficcialchild.nvpn.update.UpdateManifestParser
 import io.github.bananamanoficcialchild.nvpn.vpn.NvpnState
@@ -68,10 +71,12 @@ import io.github.bananamanoficcialchild.nvpn.vpn.NvpnState
 fun HomeScreen(
     vpnState: NvpnState.Snapshot,
     prefs: UiPrefsSnapshot,
+    nekoStore: NekoRepository.StoreSnapshot,
     updateInfo: UpdateManifestParser.UpdateInfo?,
     updateProgress: Float?,
     onToggleVpn: () -> Unit,
     onScanStrategies: () -> Unit,
+    onOpenProfilesTab: () -> Unit,
     onOpenAppsTab: () -> Unit,
     onOpenSettingsTab: () -> Unit,
     onInstallUpdate: () -> Unit,
@@ -81,7 +86,11 @@ fun HomeScreen(
     val isConnected = vpnState.connectionState == NvpnState.ConnectionState.CONNECTED
     val isBusy = vpnState.connectionState == NvpnState.ConnectionState.CONNECTING ||
         vpnState.connectionState == NvpnState.ConnectionState.RELOADING
+    val activeProfile = nekoStore.activeProfile()
+    val isBuiltIn = activeProfile.type == ProfileType.BUILTIN_ANTIDPI
     val activeStrategy = NvpnStrategies.byId(vpnState.activeStrategyId)
+    val activeGroup = nekoStore.groups.firstOrNull { it.id == activeProfile.groupId }
+    val shielded = !isBuiltIn && (activeProfile.shieldWithAntiDpi || nekoStore.coreSettings.shieldAllImportedWithAntiDpi)
 
     val buttonColor by animateColorAsState(
         targetValue = when {
@@ -224,7 +233,7 @@ fun HomeScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 18.dp),
+                    .padding(vertical = 14.dp),
                 contentAlignment = Alignment.Center
             ) {
                 if (isConnected || isBusy) {
@@ -299,24 +308,123 @@ fun HomeScreen(
             }
         }
 
-        // Active Strategy Card
+        // Active Profile / Engine Card (Built-in Anti-Block OR Imported Mavix/NekoRay Server)
         item {
-            InfoMetricCard(
-                icon = Icons.Rounded.Tune,
-                title = stringResource(R.string.card_active_strategy),
-                value = activeStrategy.shortName,
-                subtitle = if (vpnState.scan.active) {
-                    stringResource(
-                        R.string.scan_progress_fmt,
-                        vpnState.scan.index.coerceAtLeast(1),
-                        vpnState.scan.total.coerceAtLeast(1),
-                        vpnState.scan.label
-                    )
-                } else {
-                    vpnState.scan.completedBanner ?: activeStrategy.benchmarkSummary
-                },
-                onClick = onOpenSettingsTab
-            )
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = cs.surface),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpenProfilesTab)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(cs.primary.copy(alpha = 0.14f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (isBuiltIn) Icons.Rounded.Shield else Icons.Rounded.Hub,
+                                contentDescription = null,
+                                tint = cs.primary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.card_active_profile),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = cs.onSurfaceVariant
+                                )
+                                BadgePill(text = activeProfile.displayBadge, highlight = true)
+                                if (shielded) {
+                                    BadgePill(text = "+ANTI-DPI", highlight = false)
+                                }
+                            }
+                            Text(
+                                text = if (isBuiltIn) activeStrategy.shortName else activeProfile.name,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = when {
+                                    isBuiltIn && vpnState.scan.active -> stringResource(
+                                        R.string.scan_progress_fmt,
+                                        vpnState.scan.index.coerceAtLeast(1),
+                                        vpnState.scan.total.coerceAtLeast(1),
+                                        vpnState.scan.label
+                                    )
+                                    isBuiltIn -> vpnState.scan.completedBanner ?: activeStrategy.benchmarkSummary
+                                    else -> buildString {
+                                        append(activeProfile.endpointLabel)
+                                        if (activeProfile.lastPingMs >= 0) {
+                                            append(" · ${activeProfile.lastPingMs} ms")
+                                        }
+                                    }
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Rounded.SwapHoriz,
+                            contentDescription = stringResource(R.string.nav_profiles),
+                            tint = cs.primary,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+
+                    // Show subscription traffic bar right on Home when active profile is from Mavix / subscription
+                    val subInfo = activeGroup?.subscriptionInfo
+                    if (!isBuiltIn && subInfo != null && subInfo.totalBytes > 0L) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = activeGroup.name,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cs.onSurfaceVariant
+                                )
+                                Text(
+                                    text = "${formatBytes(subInfo.usedBytes)} / ${formatBytes(subInfo.totalBytes)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cs.primary,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                            LinearProgressIndicator(
+                                progress = { subInfo.usedFraction },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(5.dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         // Split Tunneling + Network Row
@@ -347,9 +455,13 @@ fun HomeScreen(
                     icon = Icons.Rounded.NetworkCheck,
                     title = stringResource(R.string.card_network),
                     value = vpnState.currentNetworkLabel.ifBlank { stringResource(R.string.network_unknown) },
-                    subtitle = if (prefs.autoAdapt) stringResource(R.string.auto_adapt_on)
-                    else stringResource(R.string.auto_adapt_off),
-                    onClick = onOpenSettingsTab,
+                    subtitle = if (isBuiltIn) {
+                        if (prefs.autoAdapt) stringResource(R.string.auto_adapt_on)
+                        else stringResource(R.string.auto_adapt_off)
+                    } else {
+                        nekoStore.coreSettings.routingPreset.key.replace("_", " ").uppercase()
+                    },
+                    onClick = if (isBuiltIn) onOpenSettingsTab else onOpenAppsTab,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -395,12 +507,16 @@ fun HomeScreen(
                         }
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
-                                text = stringResource(R.string.stats_dns_mode),
+                                text = stringResource(R.string.stats_engine),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = cs.onSurfaceVariant
                             )
                             Text(
-                                text = "DoH · IPv4",
+                                text = when (vpnState.engineMode) {
+                                    NvpnState.EngineMode.BUILTIN_ANTIDPI -> "Anti-DPI"
+                                    NvpnState.EngineMode.SINGBOX_VPN -> "sing-box"
+                                    NvpnState.EngineMode.HYBRID_SHIELDED -> "Hybrid"
+                                },
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
                             )
@@ -410,89 +526,70 @@ fun HomeScreen(
             }
         }
 
-        // Quick Auto-Scan Action
+        // Quick Action: Auto-Scan Anti-DPI (when on Built-in) OR Manage Profiles & Subscriptions
         item {
-            OutlinedButton(
-                onClick = onScanStrategies,
-                enabled = !vpnState.scan.active,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Icon(
-                    imageVector = if (vpnState.scan.active) Icons.Rounded.Radar else Icons.Rounded.Bolt,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = if (vpnState.scan.active) {
-                        stringResource(R.string.action_scanning)
-                    } else {
-                        stringResource(R.string.action_scan_fastest)
-                    },
-                    fontWeight = FontWeight.SemiBold
-                )
+                OutlinedButton(
+                    onClick = onScanStrategies,
+                    enabled = !vpnState.scan.active,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(50.dp)
+                ) {
+                    Icon(
+                        imageVector = if (vpnState.scan.active) Icons.Rounded.Radar else Icons.Rounded.Bolt,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = if (vpnState.scan.active) {
+                            stringResource(R.string.action_scanning)
+                        } else {
+                            stringResource(R.string.action_scan_fastest)
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                OutlinedButton(
+                    onClick = onOpenProfilesTab,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.height(50.dp)
+                ) {
+                    Icon(Icons.Rounded.Hub, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "${nekoStore.profiles.size}",
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun InfoMetricCard(
-    icon: ImageVector,
-    title: String,
-    value: String,
-    subtitle: String,
-    onClick: () -> Unit
-) {
+internal fun BadgePill(text: String, highlight: Boolean) {
     val cs = MaterialTheme.colorScheme
-    Card(
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = cs.surface),
+    Box(
         modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .clip(RoundedCornerShape(6.dp))
+            .background(if (highlight) cs.primary.copy(alpha = 0.16f) else cs.surfaceVariant)
+            .padding(horizontal = 6.dp, vertical = 2.dp)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(cs.primary.copy(alpha = 0.14f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(icon, null, tint = cs.primary, modifier = Modifier.size(22.dp))
-            }
-            Spacer(Modifier.width(14.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = cs.onSurfaceVariant
-                )
-                Text(
-                    text = value,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
+        Text(
+            text = text,
+            color = if (highlight) cs.primary else cs.onSurfaceVariant,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1
+        )
     }
 }
 
@@ -542,7 +639,7 @@ private fun CompactMetricCard(
     }
 }
 
-private fun formatBytes(bytes: Long): String {
+internal fun formatBytes(bytes: Long): String {
     if (bytes < 1024L) return "$bytes B"
     val kb = bytes / 1024.0
     if (kb < 1024.0) return String.format("%.1f KB", kb)

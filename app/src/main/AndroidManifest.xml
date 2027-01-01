@@ -14,6 +14,10 @@
         android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
 
+    <uses-feature
+        android:name="android.hardware.camera"
+        android:required="false" />
+
     <application
         android:name=".NvpnApp"
         android:allowBackup="true"
@@ -31,6 +35,35 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+
+            <!-- Universal VPN & Subscription Deep-Link Auto-Import (Mavix VPN, Telegram bots, V2Ray, Clash, WireGuard, NekoBox) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="vless" />
+                <data android:scheme="vmess" />
+                <data android:scheme="trojan" />
+                <data android:scheme="ss" />
+                <data android:scheme="hy2" />
+                <data android:scheme="hysteria2" />
+                <data android:scheme="hysteria" />
+                <data android:scheme="tuic" />
+                <data android:scheme="wireguard" />
+                <data android:scheme="wg" />
+                <data android:scheme="anytls" />
+                <data android:scheme="sub" />
+                <data android:scheme="nvpn" />
+                <data android:scheme="v2raytun" />
+                <data android:scheme="v2rayng" />
+                <data android:scheme="v2rayn" />
+                <data android:scheme="happ" />
+                <data android:scheme="hiddify" />
+                <data android:scheme="clash" />
+                <data android:scheme="nekoray" />
+                <data android:scheme="nekobox" />
+                <data android:scheme="sn" />
+            </intent-filter>
         </activity>
 
         <service
@@ -43,7 +76,7 @@
             </intent-filter>
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Local zero-root anti-DPI VPN tunnel" />
+                android:value="Local zero-root anti-DPI and multi-protocol VPN tunnel" />
         </service>
 
         <!-- Isolated :probe process so background Top-5 strategy rescans never interrupt the active VPN tunnel -->

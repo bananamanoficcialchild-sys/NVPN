@@ -69,4 +69,16 @@
     <string name="notif_title_active">NVPN Aktif</string>
     <string name="notif_body_exclude">%1$s · %2$d doğrudan</string>
     <string name="notif_body_include">%1$s · %2$d NVPN ile</string>
+
+    <string name="nav_profiles">Profiller</string>
+    <string name="card_active_profile">Aktif tünel</string>
+    <string name="stats_engine">Motor</string>
+    <string name="subtab_apps">Uygulamalar</string>
+    <string name="subtab_routing">Yönlendirme</string>
+    <string name="subtab_logs">Kayıtlar</string>
+    <string name="profiles_title">Profiller ve VPN</string>
+    <string name="action_import">İçe aktar</string>
+    <string name="action_save">Kaydet</string>
+    <string name="action_copy">Kopyala</string>
+    <string name="section_vpn_core">VPN Motoru (sing-box 1.14)</string>
 </resources>

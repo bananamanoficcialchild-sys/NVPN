@@ -69,4 +69,16 @@
     <string name="notif_title_active">NVPN ativo</string>
     <string name="notif_body_exclude">%1$s · %2$d diretos</string>
     <string name="notif_body_include">%1$s · %2$d via NVPN</string>
+
+    <string name="nav_profiles">Perfis</string>
+    <string name="card_active_profile">Túnel ativo</string>
+    <string name="stats_engine">Motor</string>
+    <string name="subtab_apps">Apps</string>
+    <string name="subtab_routing">Rotas</string>
+    <string name="subtab_logs">Logs</string>
+    <string name="profiles_title">Perfis e VPN</string>
+    <string name="action_import">Importar</string>
+    <string name="action_save">Salvar</string>
+    <string name="action_copy">Copiar</string>
+    <string name="section_vpn_core">Motor VPN (sing-box 1.14)</string>
 </resources>

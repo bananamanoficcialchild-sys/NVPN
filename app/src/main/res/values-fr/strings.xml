@@ -69,4 +69,19 @@
     <string name="notif_title_active">NVPN actif</string>
     <string name="notif_body_exclude">%1$s · %2$d directes</string>
     <string name="notif_body_include">%1$s · %2$d via NVPN</string>
+
+    <string name="nav_profiles">Profils</string>
+    <string name="card_active_profile">Tunnel actif</string>
+    <string name="stats_engine">Moteur</string>
+    <string name="subtab_apps">Apps</string>
+    <string name="subtab_routing">Routage</string>
+    <string name="subtab_logs">Journaux</string>
+    <string name="profiles_title">Profils &amp; VPN</string>
+    <string name="action_import">Importer</string>
+    <string name="action_import_clipboard">Presse-papiers</string>
+    <string name="action_add_subscription">Abonnement</string>
+    <string name="action_scan_qr">Scanner QR</string>
+    <string name="action_save">Enregistrer</string>
+    <string name="action_copy">Copier</string>
+    <string name="section_vpn_core">Moteur VPN (sing-box 1.14)</string>
 </resources>

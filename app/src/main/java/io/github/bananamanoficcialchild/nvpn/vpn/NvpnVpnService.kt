@@ -23,6 +23,11 @@ import io.github.bananamanoficcialchild.nvpn.core.NvpnPrefs
 import io.github.bananamanoficcialchild.nvpn.core.NvpnStrategies
 import io.github.bananamanoficcialchild.nvpn.dns.NvpnDnsProxy
 import io.github.bananamanoficcialchild.nvpn.dns.NvpnDnsResolver
+import io.github.bananamanoficcialchild.nvpn.nekoray.NekoLatencyTester
+import io.github.bananamanoficcialchild.nvpn.nekoray.NekoRepository
+import io.github.bananamanoficcialchild.nvpn.nekoray.ProfileType
+import io.github.bananamanoficcialchild.nvpn.nekoray.SingBoxConfigGenerator
+import io.github.bananamanoficcialchild.nvpn.nekoray.SingBoxEngine
 import io.github.bananamanoficcialchild.nvpn.ui.MainActivity
 import java.io.File
 import java.util.concurrent.Executors
@@ -31,17 +36,24 @@ import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 
 /**
- * Zero-root Android VpnService for NVPN.
+ * Zero-root Android VpnService for NVPN supporting three seamless tunnel engines:
  *
- * Architecture:
- * - IPv4-only TUN interface (`10.111.222.1/30`, route `0.0.0.0/0`, DNS `10.111.222.2`, MTU 8500)
- *   without calling `allowFamily(AF_INET6)` so Android blocks carrier IPv6 leaks.
- * - OS-level per-app split tunneling via `addDisallowedApplication` (default Exclude mode,
- *   always excluding NVPN itself) or `addAllowedApplication` (Include-only mode).
- * - Embedded `libciadpi.so` running verified Russian cellular strategies on `127.0.0.1:0` with
- *   JNI `VpnService.protect(fd)` callback on every outbound socket before `connect()`.
- * - Local `NvpnDnsProxy` implementing the verified Russian DoH -> DoT (:853) -> TCP:53 cascade
- *   with strict AAAA/HTTPS suppression, fed by patched `libhev-socks5-tunnel.so`.
+ * 1. **Built-in Anti-Block (Zero-Server DPI Bypass)**:
+ *    - `libciadpi.so` (verified Russian cellular strategies, `VpnService.protect(fd)` per outbound socket)
+ *    - `NvpnDnsProxy` (DoH -> DoT -> TCP:53 cascade, AAAA/HTTPS suppressed)
+ *    - `libhev-socks5-tunnel.so` with `dropNonDnsUdp = true` (clean QUIC drop for `ciadpi -U`).
+ *
+ * 2. **NekoRay / NekoBox Full VPN (`libsingbox.so` 1.14+)**:
+ *    - VLESS/REALITY, VMess, Trojan, Shadowsocks, Hysteria2, TUIC, WireGuard, AnyTLS, SOCKS, HTTP,
+ *      SSH, Proxy Chains, Mavix VPN & Telegram bot subscriptions, Custom Outbounds/Configs.
+ *    - Full TCP + UDP relay via `libhev-socks5-tunnel.so` with `dropNonDnsUdp = false`, split DNS
+ *      via `sing-box` `dns-in`, and live Clash API connection inspector.
+ *    - NVPN itself is always excluded via `addDisallowedApplication(packageName)` so child
+ *      `libsingbox.so` outbound sockets bypass the TUN automatically with zero loops.
+ *
+ * 3. **Hybrid Anti-DPI-Shielded VPN**:
+ *    - Runs BOTH `libciadpi.so` AND `libsingbox.so`, detouring the imported VPN server through
+ *      `127.0.0.1:<ciadpiPort>` so even DPI-throttled/blocked VPN servers connect cleanly!
  */
 class NvpnVpnService : VpnService() {
     companion object {
@@ -134,8 +146,8 @@ class NvpnVpnService : VpnService() {
                 return START_STICKY
             }
             else -> {
-                // Enter foreground immediately to satisfy Android 8+ startForegroundService 5s rule.
-                promoteForeground(NvpnStrategies.byId(NvpnPrefs.getStrategyId(this)).shortName)
+                val activeLabel = resolveForegroundLabel()
+                promoteForeground(activeLabel)
                 worker.execute {
                     startTunnelInternal(isReload = false)
                 }
@@ -161,48 +173,118 @@ class NvpnVpnService : VpnService() {
         super.onDestroy()
     }
 
+    private fun resolveForegroundLabel(): String {
+        val store = NekoRepository.load(this)
+        val profile = store.activeProfile()
+        return if (profile.type == ProfileType.BUILTIN_ANTIDPI) {
+            NvpnStrategies.byId(NvpnPrefs.getStrategyId(this)).shortName
+        } else {
+            profile.name
+        }
+    }
+
     private fun startTunnelInternal(isReload: Boolean) {
-        val strategyId = NvpnPrefs.getStrategyId(this)
-        val strategy = NvpnStrategies.byId(strategyId)
+        val store = NekoRepository.load(this)
+        val profile = store.activeProfile()
+        val strategy = NvpnStrategies.byId(NvpnPrefs.getStrategyId(this))
+        val isBuiltIn = profile.type == ProfileType.BUILTIN_ANTIDPI
+        val wantShield = !isBuiltIn &&
+            (profile.shieldWithAntiDpi || store.coreSettings.shieldAllImportedWithAntiDpi) &&
+            SingBoxConfigGenerator.supportsAntiDpiShield(profile, store.profiles)
+
+        val engineMode = when {
+            isBuiltIn -> NvpnState.EngineMode.BUILTIN_ANTIDPI
+            wantShield -> NvpnState.EngineMode.HYBRID_SHIELDED
+            else -> NvpnState.EngineMode.SINGBOX_VPN
+        }
+        val notifLabel = if (isBuiltIn) strategy.shortName else profile.name
+
         NvpnState.update {
             it.copy(
                 connectionState = if (isReload) NvpnState.ConnectionState.RELOADING else NvpnState.ConnectionState.CONNECTING,
+                engineMode = engineMode,
+                activeProfileId = profile.id,
+                activeProfileName = profile.name,
+                activeProfileType = profile.type,
                 activeStrategyId = strategy.id,
                 lastError = null
             )
         }
-        promoteForeground(strategy.shortName)
+        promoteForeground(notifLabel)
 
         // Cleanly tear down previous native pipeline before rebuilding.
         teardownNativeComponentsOnly()
 
         try {
-            if (!NativeCiadpi.isAvailable()) {
-                throw IllegalStateException("Native libciadpi.so is unavailable on this device ABI")
-            }
             if (!NativeTunForwarder.isAvailable()) {
                 throw IllegalStateException("Native libhev-socks5-tunnel.so is unavailable on this device ABI")
             }
 
-            // 1. Register VpnService.protect(fd) callback for every outbound ciadpi socket.
-            NativeCiadpi.setSocketProtector { fd -> protect(fd) }
+            var ciadpiPort = -1
+            var singBoxPort = -1
+            var clashApiPort = -1
+            val tunnelSocksPort: Int
+            val tunnelDnsPort: Int
+            val dropNonDnsUdp: Boolean
 
-            // 2. Start local libciadpi.so SOCKS5 engine on 127.0.0.1:0.
-            val ciadpiPort = NativeCiadpi.startStrategy(strategy.id)
-            if (ciadpiPort <= 0) {
-                throw IllegalStateException("Failed to start libciadpi.so for strategy ${strategy.id}")
+            if (isBuiltIn) {
+                if (!NativeCiadpi.isAvailable()) {
+                    throw IllegalStateException("Native libciadpi.so is unavailable on this device ABI")
+                }
+                NativeCiadpi.setSocketProtector { fd -> protect(fd) }
+                ciadpiPort = NativeCiadpi.startStrategy(strategy.id)
+                if (ciadpiPort <= 0) {
+                    throw IllegalStateException("Failed to start libciadpi.so for strategy ${strategy.id}")
+                }
+                val dnsResolver = NvpnDnsResolver(socketProtector = { sock -> protect(sock) })
+                val proxy = NvpnDnsProxy(dnsResolver)
+                tunnelDnsPort = proxy.start()
+                dnsProxy = proxy
+                if (tunnelDnsPort <= 0) {
+                    throw IllegalStateException("Failed to start local NvpnDnsProxy")
+                }
+                tunnelSocksPort = ciadpiPort
+                dropNonDnsUdp = true
+                SingBoxEngine.appendLog("[NVPN] Built-in Anti-Block started: strategy=${strategy.id}, ciadpi=127.0.0.1:$ciadpiPort, dns=127.0.0.1:$tunnelDnsPort")
+            } else {
+                // NekoRay / sing-box engine (with optional Hybrid Anti-DPI Shield detour!)
+                if (wantShield && NativeCiadpi.isAvailable()) {
+                    NativeCiadpi.setSocketProtector { fd -> protect(fd) }
+                    ciadpiPort = NativeCiadpi.startStrategy(strategy.id)
+                    if (ciadpiPort > 0) {
+                        SingBoxEngine.appendLog("[NVPN] Hybrid Anti-DPI Shield active on 127.0.0.1:$ciadpiPort (${strategy.id})")
+                    }
+                }
+
+                singBoxPort = NekoLatencyTester.allocateFreePort()
+                tunnelDnsPort = NekoLatencyTester.allocateFreePort()
+                clashApiPort = NekoLatencyTester.allocateFreePort()
+                if (singBoxPort <= 0 || tunnelDnsPort <= 0) {
+                    throw IllegalStateException("Failed to allocate local loopback ports for sing-box")
+                }
+
+                val cfgJson = SingBoxConfigGenerator.generate(
+                    profile = profile,
+                    options = SingBoxConfigGenerator.BuildOptions(
+                        socksPort = singBoxPort,
+                        dnsPort = tunnelDnsPort,
+                        clashApiPort = clashApiPort,
+                        antiDpiSocksPort = if (ciadpiPort > 0) ciadpiPort else 0,
+                        allProfiles = store.profiles,
+                        coreSettings = store.coreSettings,
+                        customRules = store.customRules,
+                        logLevel = "info"
+                    )
+                )
+                val (startedSb, sbErr) = SingBoxEngine.start(this, cfgJson, singBoxPort)
+                if (!startedSb) {
+                    throw IllegalStateException(sbErr ?: "Failed to start sing-box core")
+                }
+                tunnelSocksPort = singBoxPort
+                dropNonDnsUdp = false
             }
 
-            // 3. Start local verified Russian DNS proxy (DoH -> DoT -> TCP:53) on 127.0.0.1:0.
-            val dnsResolver = NvpnDnsResolver(socketProtector = { sock -> protect(sock) })
-            val proxy = NvpnDnsProxy(dnsResolver)
-            val dnsPort = proxy.start()
-            dnsProxy = proxy
-            if (dnsPort <= 0) {
-                throw IllegalStateException("Failed to start local NvpnDnsProxy")
-            }
-
-            // 4. Configure and establish IPv4-only Android TUN interface with per-app split tunneling.
+            // Configure and establish IPv4-only Android TUN interface with per-app split tunneling.
             val builder = Builder()
                 .setSession("NVPN")
                 .setMtu(TUN_MTU)
@@ -233,14 +315,12 @@ class NvpnVpnService : VpnService() {
                     try {
                         builder.addDisallowedApplication(pkg)
                     } catch (_: PackageManager.NameNotFoundException) {
-                        // Uninstalled app — safely skip.
                     }
                 }
                 for (pkg in appLists.allowedPackages) {
                     try {
                         builder.addAllowedApplication(pkg)
                     } catch (_: PackageManager.NameNotFoundException) {
-                        // Uninstalled app — safely skip.
                     }
                 }
             }
@@ -249,51 +329,70 @@ class NvpnVpnService : VpnService() {
                 ?: throw IllegalStateException("VpnService.Builder.establish() returned null (VPN permission missing or revoked)")
             tunInterface = pfd
 
-            // 5. Write hev-socks5-tunnel YAML config pointing to 127.0.0.1:<ciadpiPort> and start forwarder.
+            // Write hev-socks5-tunnel YAML config pointing to either libciadpi.so or libsingbox.so.
             val cfgFile = File(cacheDir, "nvpn-hev-tunnel.yml")
             cfgFile.writeText(
                 NativeTunForwarder.buildTunnelConfigYaml(
                     mtu = TUN_MTU,
                     tunIpv4 = TUN_IPV4,
                     socksHost = "127.0.0.1",
-                    socksPort = ciadpiPort
+                    socksPort = tunnelSocksPort
                 )
             )
-            val started = NativeTunForwarder.start(cfgFile, pfd.fd, dnsPort)
+            val started = NativeTunForwarder.start(
+                configFile = cfgFile,
+                tunFd = pfd.fd,
+                dnsPort = tunnelDnsPort,
+                dropNonDnsUdp = dropNonDnsUdp
+            )
             if (!started) {
                 throw IllegalStateException("Failed to start libhev-socks5-tunnel.so")
             }
 
             NvpnPrefs.setWasConnected(this, true)
             val currentSig = PhysicalNetworkMonitor.captureCurrentSignature(this)
-            if (currentSig.isNotEmpty() && NvpnPrefs.getLastNetworkSig(this).isEmpty()) {
+            if (isBuiltIn && currentSig.isNotEmpty() && NvpnPrefs.getLastNetworkSig(this).isEmpty()) {
                 NvpnPrefs.saveStrategyForNetwork(this, currentSig, strategy.id)
             }
 
             NvpnState.update {
                 it.copy(
                     connectionState = NvpnState.ConnectionState.CONNECTED,
+                    engineMode = engineMode,
+                    activeProfileId = profile.id,
+                    activeProfileName = profile.name,
+                    activeProfileType = profile.type,
                     activeStrategyId = strategy.id,
                     activeCiadpiPort = ciadpiPort,
-                    activeDnsPort = dnsPort,
+                    activeSingBoxPort = singBoxPort,
+                    activeClashApiPort = clashApiPort,
+                    activeDnsPort = tunnelDnsPort,
                     currentNetworkSig = currentSig,
                     currentNetworkLabel = NetworkSignaturePolicy.formatDisplayLabel(currentSig),
                     connectedSinceMs = if (isReload && it.connectedSinceMs > 0L) it.connectedSinceMs else SystemClock.elapsedRealtime(),
                     lastError = null
                 )
             }
-            promoteForeground(strategy.shortName)
+            promoteForeground(notifLabel)
             NvpnTileService.requestListeningState(this)
             startStatsPolling()
-            Log.i(TAG, "NVPN tunnel CONNECTED (strategy=${strategy.id}, ciadpi=127.0.0.1:$ciadpiPort, dns=127.0.0.1:$dnsPort, mode=${tunnelMode.key}, disallowed=${appLists.disallowedPackages.size}, allowed=${appLists.allowedPackages.size})")
+            Log.i(
+                TAG,
+                "NVPN CONNECTED (engine=$engineMode, profile=${profile.name} [${profile.type.key}], " +
+                    "socks=127.0.0.1:$tunnelSocksPort, dns=127.0.0.1:$tunnelDnsPort, clash=$clashApiPort, " +
+                    "ciadpi=$ciadpiPort, dropUdp=$dropNonDnsUdp)"
+            )
         } catch (t: Throwable) {
             Log.e(TAG, "Failed to establish NVPN tunnel: ${t.message}", t)
+            SingBoxEngine.appendLog("[ERROR] ${t.message ?: "VPN start failed"}")
             teardownNativeComponentsOnly()
             NvpnPrefs.setWasConnected(this, false)
             NvpnState.update {
                 it.copy(
                     connectionState = NvpnState.ConnectionState.ERROR,
                     activeCiadpiPort = -1,
+                    activeSingBoxPort = -1,
+                    activeClashApiPort = -1,
                     activeDnsPort = -1,
                     lastError = t.message ?: "VPN start failed"
                 )
@@ -313,6 +412,8 @@ class NvpnVpnService : VpnService() {
             it.copy(
                 connectionState = NvpnState.ConnectionState.DISCONNECTED,
                 activeCiadpiPort = -1,
+                activeSingBoxPort = -1,
+                activeClashApiPort = -1,
                 activeDnsPort = -1,
                 connectedSinceMs = 0L,
                 stats = NativeTunForwarder.TrafficStats(0, 0, 0, 0)
@@ -340,6 +441,11 @@ class NvpnVpnService : VpnService() {
         } catch (_: Throwable) {
         }
         tunInterface = null
+
+        try {
+            SingBoxEngine.stop()
+        } catch (_: Throwable) {
+        }
 
         try {
             dnsProxy?.stop()
@@ -382,8 +488,8 @@ class NvpnVpnService : VpnService() {
         }
     }
 
-    private fun promoteForeground(strategyName: String) {
-        val notification = buildNotification(strategyName)
+    private fun promoteForeground(activeLabel: String) {
+        val notification = buildNotification(activeLabel)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(
                 NOTIFICATION_ID,
@@ -395,7 +501,7 @@ class NvpnVpnService : VpnService() {
         }
     }
 
-    private fun buildNotification(strategyName: String): Notification {
+    private fun buildNotification(activeLabel: String): Notification {
         val openIntent = PendingIntent.getActivity(
             this,
             1,
@@ -417,9 +523,9 @@ class NvpnVpnService : VpnService() {
             NvpnPrefs.getIncludedApps(this).size
         }
         val subtitle = if (mode == AppRoutingPolicy.TunnelMode.EXCLUDE_SELECTED) {
-            getString(R.string.notif_body_exclude, strategyName, count)
+            getString(R.string.notif_body_exclude, activeLabel, count)
         } else {
-            getString(R.string.notif_body_include, strategyName, count)
+            getString(R.string.notif_body_include, activeLabel, count)
         }
 
         return NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID)

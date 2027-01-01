@@ -43,7 +43,8 @@ jni_src = jni_src.replace(
     pkg_anchor,
     "#ifndef PKGNAME\n#define PKGNAME io/github/bananamanoficcialchild/nvpn/core\n#endif\n"
     "#ifndef CLSNAME\n#define CLSNAME NativeTunForwarder\n#endif\n"
-    "extern void nvpn_set_dns_port (int port);\n",
+    "extern void nvpn_set_dns_port (int port);\n"
+    "extern void nvpn_set_drop_non_dns_udp (int drop);\n",
     1,
 )
 
@@ -51,7 +52,9 @@ decl_anchor = "static jlongArray native_get_stats (JNIEnv *env, jobject thiz);"
 assert decl_anchor in jni_src, "Could not find native_get_stats decl in hev-jni.c"
 jni_src = jni_src.replace(
     decl_anchor,
-    decl_anchor + "\nstatic void native_set_dns_port (JNIEnv *env, jobject thiz, jint port);",
+    decl_anchor
+    + "\nstatic void native_set_dns_port (JNIEnv *env, jobject thiz, jint port);"
+    + "\nstatic void native_set_drop_non_dns_udp (JNIEnv *env, jobject thiz, jboolean drop);",
     1,
 )
 
@@ -59,7 +62,9 @@ tbl_anchor = '{ "TProxyGetStats", "()[J", (void *)native_get_stats },'
 assert tbl_anchor in jni_src, "Could not find TProxyGetStats entry in hev-jni.c"
 jni_src = jni_src.replace(
     tbl_anchor,
-    tbl_anchor + '\n    { "TProxySetDnsPort", "(I)V", (void *)native_set_dns_port },',
+    tbl_anchor
+    + '\n    { "TProxySetDnsPort", "(I)V", (void *)native_set_dns_port },'
+    + '\n    { "TProxySetDropNonDnsUdp", "(Z)V", (void *)native_set_drop_non_dns_udp },',
     1,
 )
 
@@ -69,6 +74,8 @@ jni_src = jni_src.replace(
     impl_anchor,
     "static void\nnative_set_dns_port (JNIEnv *env, jobject thiz, jint port)\n{\n"
     "    (void)env;\n    (void)thiz;\n    nvpn_set_dns_port ((int)port);\n}\n\n"
+    "static void\nnative_set_drop_non_dns_udp (JNIEnv *env, jobject thiz, jboolean drop)\n{\n"
+    "    (void)env;\n    (void)thiz;\n    nvpn_set_drop_non_dns_udp (drop == JNI_TRUE ? 1 : 0);\n}\n\n"
     + impl_anchor,
     1,
 )
@@ -77,7 +84,8 @@ with open(jni_path, "w", encoding="utf-8") as f:
 
 # 2. Patch src/hev-socks5-tunnel.c:
 #    - Add atomic g_nvpn_dns_port + async non-blocking UDP:53 forwarder task to 127.0.0.1:g_nvpn_dns_port.
-#    - Cleanly drop non-53 UDP (e.g. QUIC UDP:443) when ciadpi runs with -U so apps fall back to TCP:443 immediately.
+#    - Cleanly drop non-53 UDP (e.g. QUIC UDP:443) when g_nvpn_drop_non_dns_udp is 1 (ciadpi -U mode),
+#      and relay full UDP to SOCKS5 when g_nvpn_drop_non_dns_udp is 0 (sing-box NekoRay mode).
 #    - Wait for any in-flight DNS tasks before lwIP teardown on quit.
 tun_path = os.path.join(src_dir, "src", "hev-socks5-tunnel.c")
 with open(tun_path, "r", encoding="utf-8") as f:
@@ -95,6 +103,7 @@ glob_anchor = "static HevList session_set;"
 assert glob_anchor in tun_src, "Could not find session_set in hev-socks5-tunnel.c"
 dns_helpers = """static HevList session_set;
 static atomic_int g_nvpn_dns_port;
+static atomic_int g_nvpn_drop_non_dns_udp;
 static atomic_int g_nvpn_dns_active;
 
 void
@@ -107,6 +116,12 @@ int
 nvpn_get_dns_port (void)
 {
     return atomic_load_explicit (&g_nvpn_dns_port, memory_order_acquire);
+}
+
+void
+nvpn_set_drop_non_dns_udp (int drop)
+{
+    atomic_store_explicit (&g_nvpn_drop_non_dns_udp, drop ? 1 : 0, memory_order_release);
 }
 
 typedef struct _NvpnDnsQuery
@@ -237,12 +252,12 @@ tun_src = tun_src.replace(glob_anchor, dns_helpers, 1)
 udp_anchor = "    dns = hev_mapped_dns_get ();\n    if (dns && addr->type == IPADDR_TYPE_V4) {"
 assert tun_src.count(udp_anchor) == 1, "Could not find unique hev_mapped_dns_get in udp_recv_handler"
 udp_intercept = (
-    "    if (nvpn_get_dns_port () > 0) {\n"
-    "        if (port == 53) {\n"
-    "            udp_recv (pcb, nvpn_dns_udp_recv_handler, NULL);\n"
-    "            return;\n"
-    "        }\n"
-    "        /* Drop non-DNS UDP (incl. QUIC UDP:443) so apps fall back cleanly to TCP+ciadpi. */\n"
+    "    if (nvpn_get_dns_port () > 0 && port == 53) {\n"
+    "        udp_recv (pcb, nvpn_dns_udp_recv_handler, NULL);\n"
+    "        return;\n"
+    "    }\n"
+    "    if (atomic_load_explicit (&g_nvpn_drop_non_dns_udp, memory_order_acquire)) {\n"
+    "        /* Drop non-DNS UDP (incl. QUIC UDP:443) when ciadpi runs with -U. */\n"
     "        udp_recv (pcb, udp_drop_handler, NULL);\n"
     "        return;\n"
     "    }\n\n"

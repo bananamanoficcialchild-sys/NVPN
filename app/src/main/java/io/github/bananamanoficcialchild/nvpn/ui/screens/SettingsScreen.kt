@@ -25,7 +25,11 @@ import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.UploadFile
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -36,13 +40,19 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,6 +65,7 @@ import io.github.bananamanoficcialchild.nvpn.BuildConfig
 import io.github.bananamanoficcialchild.nvpn.R
 import io.github.bananamanoficcialchild.nvpn.core.NvpnPrefs
 import io.github.bananamanoficcialchild.nvpn.core.NvpnStrategies
+import io.github.bananamanoficcialchild.nvpn.nekoray.NekoCoreSettings
 import io.github.bananamanoficcialchild.nvpn.ui.DiagnosticReport
 import io.github.bananamanoficcialchild.nvpn.ui.UiPrefsSnapshot
 import io.github.bananamanoficcialchild.nvpn.ui.theme.NvpnPalettes
@@ -66,6 +77,7 @@ import io.github.bananamanoficcialchild.nvpn.vpn.NvpnState
 fun SettingsScreen(
     vpnState: NvpnState.Snapshot,
     prefs: UiPrefsSnapshot,
+    coreSettings: NekoCoreSettings,
     diagnostics: DiagnosticReport,
     updateInfo: UpdateManifestParser.UpdateInfo?,
     updateChecking: Boolean,
@@ -77,12 +89,16 @@ fun SettingsScreen(
     onSetAccentPreset: (NvpnPrefs.AccentPreset) -> Unit,
     onSetDarkMode: (NvpnPrefs.DarkModePref) -> Unit,
     onSetDeveloperUpdates: (Boolean) -> Unit,
+    onUpdateCoreSettings: ((NekoCoreSettings) -> NekoCoreSettings) -> Unit,
+    onExportBackup: () -> Unit,
+    onRestoreBackup: () -> Unit,
     onRunDiagnostics: () -> Unit,
     onCheckUpdates: () -> Unit,
     onInstallUpdate: () -> Unit,
     contentPadding: PaddingValues
 ) {
     val cs = MaterialTheme.colorScheme
+    var showDnsDialog by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -102,7 +118,7 @@ fun SettingsScreen(
             )
         }
 
-        // 1. Top 5 Proven DPI Strategies
+        // 1. Top 5 Proven Russian Cellular Anti-DPI Strategies
         item {
             SectionTitle(stringResource(R.string.section_strategies))
             Spacer(Modifier.height(6.dp))
@@ -177,7 +193,101 @@ fun SettingsScreen(
             }
         }
 
-        // 2. Smart Network Adaptation & Boot
+        // 2. VPN Core Engine (sing-box 1.14 — V2Ray / Mavix / WireGuard / Hysteria2)
+        item {
+            SectionTitle(stringResource(R.string.section_vpn_core))
+            Spacer(Modifier.height(6.dp))
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = cs.surface)
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                    ToggleSettingRow(
+                        title = stringResource(R.string.pref_global_shield_title),
+                        summary = stringResource(R.string.pref_global_shield_summary),
+                        checked = coreSettings.shieldAllImportedWithAntiDpi,
+                        onCheckedChange = { v -> onUpdateCoreSettings { it.copy(shieldAllImportedWithAntiDpi = v) } }
+                    )
+                    HorizontalDivider(color = cs.outline.copy(alpha = 0.25f))
+                    ToggleSettingRow(
+                        title = stringResource(R.string.pref_tls_fragment_title),
+                        summary = stringResource(R.string.pref_tls_fragment_summary),
+                        checked = coreSettings.tlsFragment,
+                        onCheckedChange = { v -> onUpdateCoreSettings { it.copy(tlsFragment = v) } }
+                    )
+                    HorizontalDivider(color = cs.outline.copy(alpha = 0.25f))
+                    ToggleSettingRow(
+                        title = stringResource(R.string.pref_mux_title),
+                        summary = stringResource(R.string.pref_mux_summary),
+                        checked = coreSettings.muxEnabled,
+                        onCheckedChange = { v -> onUpdateCoreSettings { it.copy(muxEnabled = v) } }
+                    )
+                    HorizontalDivider(color = cs.outline.copy(alpha = 0.25f))
+                    ToggleSettingRow(
+                        title = stringResource(R.string.pref_sniff_title),
+                        summary = stringResource(R.string.pref_sniff_summary),
+                        checked = coreSettings.sniffEnabled,
+                        onCheckedChange = { v -> onUpdateCoreSettings { it.copy(sniffEnabled = v) } }
+                    )
+                    HorizontalDivider(color = cs.outline.copy(alpha = 0.25f))
+                    ToggleSettingRow(
+                        title = stringResource(R.string.pref_allow_lan_title),
+                        summary = stringResource(R.string.pref_allow_lan_summary, coreSettings.lanPort),
+                        checked = coreSettings.allowLan,
+                        onCheckedChange = { v -> onUpdateCoreSettings { it.copy(allowLan = v) } }
+                    )
+                    HorizontalDivider(color = cs.outline.copy(alpha = 0.25f))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showDnsDialog = true }
+                            .padding(vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.pref_custom_dns_title),
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = "Remote: ${coreSettings.remoteDns}\nDirect: ${coreSettings.directDns}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant
+                            )
+                        }
+                    }
+                    HorizontalDivider(color = cs.outline.copy(alpha = 0.25f))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = onExportBackup,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.Save, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.action_backup_export), fontSize = 12.sp)
+                        }
+                        OutlinedButton(
+                            onClick = onRestoreBackup,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.UploadFile, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.action_backup_restore), fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Smart Network Adaptation & Boot
         item {
             SectionTitle(stringResource(R.string.section_smart_behavior))
             Spacer(Modifier.height(6.dp))
@@ -203,7 +313,7 @@ fun SettingsScreen(
             }
         }
 
-        // 3. Appearance & TUBR Accent Themes
+        // 4. Appearance & TUBR Accent Themes
         item {
             SectionTitle(stringResource(R.string.section_appearance))
             Spacer(Modifier.height(6.dp))
@@ -275,7 +385,7 @@ fun SettingsScreen(
             }
         }
 
-        // 4. Verified Russian DNS & ICMP AutoTTL Diagnostics
+        // 5. Verified Russian DNS & ICMP AutoTTL Diagnostics
         item {
             SectionTitle(stringResource(R.string.section_dns_diagnostics))
             Spacer(Modifier.height(6.dp))
@@ -328,7 +438,7 @@ fun SettingsScreen(
             }
         }
 
-        // 5. GitHub Auto-Updates & About
+        // 6. GitHub Auto-Updates & About
         item {
             SectionTitle(stringResource(R.string.section_updates_about))
             Spacer(Modifier.height(6.dp))
@@ -345,14 +455,14 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "NVPN v${BuildConfig.VERSION_NAME}",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "ciadpi 306b65d4 · hev-socks5-tunnel 2.21.0",
+                                text = "ciadpi 306b65d4 · hev-tunnel 2.21.0 · sing-box 1.14.13",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = cs.onSurfaceVariant
                             )
@@ -379,6 +489,60 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+
+    if (showDnsDialog) {
+        var remote by remember { mutableStateOf(coreSettings.remoteDns) }
+        var direct by remember { mutableStateOf(coreSettings.directDns) }
+        var lanPort by remember { mutableStateOf(coreSettings.lanPort.toString()) }
+        AlertDialog(
+            onDismissRequest = { showDnsDialog = false },
+            title = { Text(stringResource(R.string.pref_custom_dns_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = remote,
+                        onValueChange = { remote = it },
+                        label = { Text("Remote DNS (DoH / DoT / TCP)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = direct,
+                        onValueChange = { direct = it },
+                        label = { Text("Direct DNS (RU / Bypass)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = lanPort,
+                        onValueChange = { lanPort = it.filter { c -> c.isDigit() } },
+                        label = { Text("LAN Mixed Proxy Port") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    onUpdateCoreSettings {
+                        it.copy(
+                            remoteDns = remote.trim().ifBlank { "https://94.140.14.14/dns-query" },
+                            directDns = direct.trim().ifBlank { "https://8.8.8.8/dns-query" },
+                            lanPort = lanPort.toIntOrNull()?.coerceIn(1024, 65535) ?: 20808
+                        )
+                    }
+                    showDnsDialog = false
+                }) {
+                    Text(stringResource(R.string.action_save))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDnsDialog = false }) {
+                    Text(stringResource(android.R.string.cancel))
+                }
+            }
+        )
     }
 }
 

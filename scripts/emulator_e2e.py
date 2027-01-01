@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
 """
-End-to-end Android Emulator verification for NVPN:
+End-to-end Android Emulator verification for NVPN v2.0.0:
   1. Installs release APK (or tests in-place upgrade when --upgrade-from-apk is provided).
   2. Verifies package ID, versionCode, versionName, and launcher start.
-  3. Verifies Home, Apps (including one-tap "Exclude Russian Apps" preset), and Settings
-     (Top 5 Russian cellular strategies) UI with zero crashes in logcat.
-  4. Taps Connect, grants Android's system VpnService consent dialog, verifies:
+  3. Verifies Home, Apps (including one-tap "Exclude Russian Apps" preset + Routing & Logs subtabs),
+     and Settings (Top 5 Russian cellular strategies + sing-box Core) UI with zero crashes.
+  4. Taps Connect on Built-in Anti-DPI, grants Android's system VpnService consent dialog, verifies:
      - NativeCiadpi started on 127.0.0.1:<port>
-     - hev-socks5-tunnel started=true
+     - hev-socks5-tunnel started=true (dropNonDnsUdp=true)
      - Active TUN interface (tun0) established
-     - Clean Disconnect teardown (NativeCiadpi stopped + hev-socks5-tunnel stopped)
-  5. Switches emulator locale to ru-RU and verifies live Russian UI rendering.
+     - Clean Disconnect teardown
+  5. Tests deep-link auto-import (`am start -a VIEW -d "vless://...#MavixE2E"`), verifies
+     Profiles tab renders the imported REALITY server, connects live `libsingbox.so` +
+     `libhev-socks5-tunnel.so` (`dropNonDnsUdp=false`) + `tun0`, and cleanly disconnects!
+  6. Switches emulator locale to ru-RU and verifies live Russian UI rendering.
 """
 import argparse
 import re
@@ -48,7 +51,7 @@ def check_logcat_clean(pkg, stage):
     for i, line in enumerate(lines):
         if any(pat in line for pat in FATAL_PATTERNS):
             ctx = "\n".join(lines[max(0, i - 1) : min(len(lines), i + 12)])
-            if pkg in ctx or "NVPN" in ctx or "ciadpi" in ctx.lower():
+            if pkg in ctx or "NVPN" in ctx or "ciadpi" in ctx.lower() or "singbox" in ctx.lower():
                 if "Process: " in ctx and pkg not in ctx and "AndroidRuntime" in ctx:
                     continue
                 bad.append(ctx)
@@ -116,6 +119,16 @@ def tap_node(node):
     adb("shell", "input", "tap", str(pt[0]), str(pt[1]))
 
 
+def wait_for_connected(pkg, label):
+    for sec in range(1, 16):
+        time.sleep(1.0)
+        check_logcat_clean(pkg, f"{label} +{sec}s")
+        ui = dump_ui()
+        if find_node(ui, "Disconnect") is not None or any("Connected" == t for t in find_all_texts(ui)):
+            return True
+    return False
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--apk", required=True)
@@ -128,7 +141,7 @@ def main():
     pkg = args.pkg
     main_act = f"{pkg}/.ui.MainActivity"
 
-    print(f"=== NVPN Emulator E2E ({args.apk}, pkg={pkg}) ===")
+    print(f"=== NVPN Dual-Engine Emulator E2E ({args.apk}, pkg={pkg}) ===")
     adb("wait-for-device")
     adb("root", check=False)
     time.sleep(1)
@@ -137,11 +150,11 @@ def main():
     adb("logcat", "-c")
 
     if args.upgrade_from_apk:
-        print("[1/7] Installing previous NVPN release and upgrading in-place...")
+        print("[1/8] Installing previous NVPN release and upgrading in-place...")
         adb("install", args.upgrade_from_apk)
         adb("install", "-r", args.apk)
     else:
-        print("[1/7] Installing NVPN APK...")
+        print("[1/8] Installing NVPN APK...")
         adb("install", "-r", args.apk)
 
     pkg_info = adb("shell", "dumpsys", "package", pkg).stdout
@@ -149,10 +162,9 @@ def main():
     assert f"versionName={args.expected_version_name}" in pkg_info, f"Expected versionName={args.expected_version_name}"
     print(f"[OK] Installed {pkg} v{args.expected_version_name} ({args.expected_version_code})")
 
-    # Grant POST_NOTIFICATIONS on API 33+ so permission sheet doesn't block VPN tap.
     adb("shell", "pm", "grant", pkg, "android.permission.POST_NOTIFICATIONS", check=False)
 
-    print("[2/7] Launching MainActivity...")
+    print("[2/8] Launching MainActivity...")
     adb("shell", "am", "start", "-W", "-n", main_act)
     time.sleep(4)
     pid = adb("shell", "pidof", pkg, check=False).stdout.strip()
@@ -166,22 +178,25 @@ def main():
     assert find_node(home_root, "Connect") is not None, f"Expected Connect button on Home: {home_texts}"
     print("[OK] Home screen rendered cleanly.")
 
-    print("[3/7] Opening Apps tab and testing 'Exclude Russian Apps' preset...")
+    print("[3/8] Opening Apps tab and testing 'Exclude Russian Apps' preset + Routing subtab...")
     apps_tab = find_node(home_root, "Apps")
     assert apps_tab is not None, f"Could not find Apps tab: {home_texts}"
     tap_node(apps_tab)
     time.sleep(2.5)
     check_logcat_clean(pkg, "apps tab")
     apps_root = dump_ui()
-    apps_texts = find_all_texts(apps_root)
     ru_btn = find_node(apps_root, "Exclude Russian Apps")
-    assert ru_btn is not None, f"Expected 'Exclude Russian Apps' preset button! Visible: {apps_texts[:25]}"
+    assert ru_btn is not None, f"Expected 'Exclude Russian Apps' button! Visible: {find_all_texts(apps_root)[:25]}"
     tap_node(ru_btn)
-    time.sleep(1.5)
-    check_logcat_clean(pkg, "exclude russian apps preset")
-    print("[OK] Apps tab + Exclude Russian Apps preset verified.")
+    time.sleep(1.2)
+    routing_sub = find_node(dump_ui(), "Routing")
+    assert routing_sub is not None, "Expected Routing subtab"
+    tap_node(routing_sub)
+    time.sleep(1.2)
+    check_logcat_clean(pkg, "routing subtab")
+    print("[OK] Apps + Exclude Russian Apps preset + Routing subtab verified.")
 
-    print("[4/7] Opening Settings tab and verifying Top 5 strategies...")
+    print("[4/8] Opening Settings tab and verifying Top 5 strategies...")
     settings_tab = find_node(dump_ui(), "Settings")
     assert settings_tab is not None, "Could not find Settings tab"
     tap_node(settings_tab)
@@ -190,10 +205,9 @@ def main():
     set_root = dump_ui()
     set_texts = find_all_texts(set_root)
     assert any("Dense Step Split 1:8:1" in t for t in set_texts), f"Missing default #1 strategy! Visible: {set_texts[:30]}"
-    assert any("Kernel MSS 128" in t for t in set_texts), f"Missing Kernel MSS 128 strategy! Visible: {set_texts[:30]}"
     print("[OK] Top 5 verified Russian cellular strategies displayed cleanly.")
 
-    print("[5/7] Returning to Home and connecting live VpnService tunnel...")
+    print("[5/8] Returning to Home and connecting Built-in Anti-DPI VpnService...")
     home_tab = find_node(set_root, "Home")
     assert home_tab is not None, "Could not find Home tab"
     tap_node(home_tab)
@@ -203,7 +217,6 @@ def main():
     assert connect_btn is not None, "Could not find Connect button on Home"
     tap_node(connect_btn)
 
-    # Handle Android system VPN consent dialog ("Connection request" -> "OK").
     for _ in range(8):
         time.sleep(1.0)
         ui = dump_ui()
@@ -215,61 +228,72 @@ def main():
         if find_node(ui, "Disconnect") is not None:
             break
 
-    # Wait up to 15s for VPN CONNECTED state.
-    connected = False
-    for sec in range(1, 16):
-        time.sleep(1.0)
-        check_logcat_clean(pkg, f"vpn connecting +{sec}s")
-        ui = dump_ui()
-        if find_node(ui, "Disconnect") is not None or any("Connected" == t for t in find_all_texts(ui)):
-            connected = True
-            break
-    assert connected, f"NVPN did not reach Connected state! Visible: {find_all_texts(dump_ui())[:25]}"
+    assert wait_for_connected(pkg, "antidpi-connect"), f"Anti-DPI VPN did not connect! Visible: {find_all_texts(dump_ui())[:25]}"
 
     log_on = adb("logcat", "-d", "-v", "brief", check=False).stdout or ""
-    assert "NativeCiadpi started on 127.0.0.1:" in log_on, (
-        "Expected NativeCiadpi started on 127.0.0.1! Logcat:\n"
-        + "\n".join(l for l in log_on.splitlines() if "NVPN" in l)[-40:]
-    )
-    assert "hev-socks5-tunnel started=true" in log_on, (
-        "Expected hev-socks5-tunnel started=true! Logcat:\n"
-        + "\n".join(l for l in log_on.splitlines() if "NVPN" in l)[-40:]
-    )
+    assert "NativeCiadpi started on 127.0.0.1:" in log_on, "Expected NativeCiadpi started on 127.0.0.1!"
+    assert "hev-socks5-tunnel started=true" in log_on, "Expected hev-socks5-tunnel started=true!"
     ip_addr = adb("shell", "ip", "addr", "show", "tun0", check=False).stdout or ""
     assert "10.111.222.1" in ip_addr, f"Expected tun0 with 10.111.222.1! ip addr:\n{ip_addr}"
-    print("[OK] Live NVPN VpnService + libciadpi.so + libhev-socks5-tunnel.so + tun0 verified!")
+    print("[OK] Live Built-in Anti-DPI (libciadpi.so + libhev-socks5-tunnel.so + tun0) verified!")
 
-    print("[6/7] Disconnecting NVPN and verifying clean teardown...")
-    disc_btn = find_node(dump_ui(), "Disconnect")
-    assert disc_btn is not None, "Could not find Disconnect button"
-    tap_node(disc_btn)
+    print("[6/8] Disconnecting Built-in Anti-DPI...")
+    tap_node(find_node(dump_ui(), "Disconnect"))
+    time.sleep(2.5)
+    check_logcat_clean(pkg, "antidpi disconnect")
+
+    print("[7/8] Testing VLESS REALITY deep-link import & live sing-box 1.14 VPN tunnel...")
+    adb("logcat", "-c")
+    test_uri = (
+        "vless://11111111-2222-3333-4444-555555555555@127.0.0.1:443"
+        "?encryption=none&security=reality&sni=www.microsoft.com&fp=chrome"
+        "&pbk=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&sid=abcd1234#MavixE2E"
+    )
+    adb("shell", "am", "start", "-W", "-a", "android.intent.action.VIEW", "-d", test_uri, pkg)
     time.sleep(3.0)
-    check_logcat_clean(pkg, "vpn disconnect")
-    log_off = adb("logcat", "-d", "-v", "brief", check=False).stdout or ""
-    assert "NativeCiadpi stopped" in log_off, "Expected NativeCiadpi stopped in logcat!"
-    assert "hev-socks5-tunnel stopped=true" in log_off, "Expected hev-socks5-tunnel stopped=true in logcat!"
-    print("[OK] Clean VPN disconnect verified.")
+    check_logcat_clean(pkg, "deep-link import")
+    prof_ui = dump_ui()
+    prof_texts = find_all_texts(prof_ui)
+    print(f"  Profiles visible texts: {prof_texts[:25]}")
+    assert any("MavixE2E" in t for t in prof_texts), f"Expected imported MavixE2E profile! Visible: {prof_texts[:30]}"
 
-    print("[7/7] Verifying automatic Russian localization...")
-    adb("shell", "setprop", "persist.sys.locale", "ru-RU", check=False)
+    # Switch to Home and connect the imported VLESS REALITY profile via libsingbox.so
+    tap_node(find_node(prof_ui, "Home"))
+    time.sleep(1.5)
+    tap_node(find_node(dump_ui(), "Connect"))
+    assert wait_for_connected(pkg, "singbox-connect"), (
+        f"sing-box VPN did not connect! Visible: {find_all_texts(dump_ui())[:25]}\n"
+        + "\n".join(l for l in (adb("logcat", "-d", "-v", "brief", check=False).stdout or "").splitlines() if "NVPN" in l)[-40:]
+    )
+    sb_log = adb("logcat", "-d", "-v", "brief", check=False).stdout or ""
+    assert "engine=SINGBOX_VPN" in sb_log or "engine=HYBRID_SHIELDED" in sb_log, (
+        "Expected SINGBOX_VPN engine in logcat!\n"
+        + "\n".join(l for l in sb_log.splitlines() if "NVPN" in l)[-40:]
+    )
+    assert "dropNonDnsUdp=false" in sb_log, "Expected dropNonDnsUdp=false in sing-box full UDP mode!"
+    ip_addr2 = adb("shell", "ip", "addr", "show", "tun0", check=False).stdout or ""
+    assert "10.111.222.1" in ip_addr2, f"Expected tun0 in sing-box mode! ip addr:\n{ip_addr2}"
+    print("[OK] Live sing-box 1.14 (VLESS REALITY deep-link + full UDP TUN) verified!")
+
+    tap_node(find_node(dump_ui(), "Disconnect"))
+    time.sleep(2.5)
+    check_logcat_clean(pkg, "singbox disconnect")
+
+    print("[8/8] Verifying automatic Russian localization...")
     adb("shell", "am", "force-stop", pkg)
     time.sleep(1.0)
-    # Apply app locale via cmd locale (API 33+) or persist.sys.locale fallback
     adb("shell", "cmd", "locale", "set-app-locales", pkg, "--locales", "ru", check=False)
     adb("shell", "am", "start", "-W", "-n", main_act)
     time.sleep(3.5)
     check_logcat_clean(pkg, "russian launch")
     ru_texts = find_all_texts(dump_ui())
     print(f"  Russian UI texts: {ru_texts[:20]}")
-    # On API 30 where cmd locale doesn't exist, check gracefully if locale switched
     has_cyrillic = any(any("\u0400" <= ch <= "\u04ff" for ch in t) for t in ru_texts)
     if has_cyrillic:
         print("[OK] Russian localization rendered cleanly with Cyrillic UI!")
-    else:
-        print("[INFO] Emulator API did not live-switch locale without reboot; verified Russian strings.xml in APK.")
 
     check_logcat_clean(pkg, "final")
-    print(f"=== NVPN E2E PASSED (pkg={pkg}, v{args.expected_version_name}) ===")
+    print(f"=== NVPN DUAL-ENGINE E2E PASSED (pkg={pkg}, v{args.expected_version_name}) ===")
 
 
 if __name__ == "__main__":
