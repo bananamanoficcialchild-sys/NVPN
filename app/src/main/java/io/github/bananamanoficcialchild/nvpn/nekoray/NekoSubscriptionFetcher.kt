@@ -31,9 +31,14 @@ object NekoSubscriptionFetcher {
     ): Result<FetchOutcome> = withContext(Dispatchers.IO) {
         val uasToTry = listOf(
             userAgent.ifBlank { ProfileGroup.DEFAULT_SUB_UA },
+            "INCY/4.0.3",
+            "Happ/4.13.0",
             "v2rayN/6.60",
             "HiddifyNext/2.5.7"
         ).distinct()
+        val hwid = java.security.MessageDigest.getInstance("SHA-256")
+            .digest((android.os.Build.FINGERPRINT + android.os.Build.MODEL + android.os.Build.BOARD).toByteArray())
+            .joinToString("") { "%02x".format(it) }.take(16)
 
         var lastError: Throwable? = null
         for (ua in uasToTry) {
@@ -42,6 +47,10 @@ object NekoSubscriptionFetcher {
                     .url(url.trim())
                     .header("User-Agent", ua)
                     .header("Accept", "*/*")
+                    .header("x-hwid", hwid)
+                    .header("x-device-os", "Android")
+                    .header("x-device-model", android.os.Build.MODEL)
+                    .header("x-ver-os", android.os.Build.VERSION.RELEASE)
                     .get()
                     .build()
                 client.newCall(req).execute().use { resp ->
@@ -67,7 +76,10 @@ object NekoSubscriptionFetcher {
                             )
                         )
                     } else {
-                        lastError = IllegalStateException("No profiles found in subscription response")
+                        lastError = IllegalStateException(
+                            if (body.isBlank()) "Provider returned an empty subscription (link expired, device limit, or region block)"
+                            else "No profiles found in subscription response"
+                        )
                     }
                 }
             } catch (t: Throwable) {
