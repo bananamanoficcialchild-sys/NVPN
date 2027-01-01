@@ -167,9 +167,7 @@
     <string name="pref_anim_style_title">Стиль анимаций</string>
     <string name="pref_anim_style_summary">Меняет пружины, кривые и физику нижней панели по всему приложению</string>
     <string name="pref_anim_strength_title">Сила анимаций</string>
-    <string name="pref_anim_strength_summary">Масштаб скорости анимаций и интенсивности волн (0%–150%)</string>
-    <string name="pref_ripples_title">Эффекты волн (Huygens)</string>
-    <string name="pref_ripples_summary">Плавные шлейфы при свайпах и круги от нажатий</string>
+    <string name="pref_anim_strength_summary">Масштаб скорости анимаций и подсветки граней (0%–150%)</string>
     <string name="pref_intro_title">Анимация запуска</string>
     <string name="pref_intro_summary">Минималистичная заставка NewTUBE с концентрическими логотипами N</string>
     <string name="action_preview_intro">Просмотреть заставку</string>
@@ -179,4 +177,14 @@
     <string name="settings_group_look_feel">Внешний вид</string>
     <string name="settings_group_tunnel">Туннель и ядро</string>
     <string name="settings_group_app">Приложение</string>
+
+    <string name="action_ai_scan">AI-скан</string>
+    <string name="ai_assistant_title">AI-помощник приложений</string>
+    <string name="ai_assistant_hint">Напр.: Убери все игры или что работает в России…</string>
+    <string name="ai_preset_smart_ru">Умный РФ-сплит</string>
+    <string name="ai_preset_no_games">Без игр</string>
+    <string name="ai_preset_unchanged_ru">Работают в РФ</string>
+    <string name="action_copy_app_list">Скопировать список</string>
+    <string name="action_apply">Применить</string>
+    <string name="toast_app_list_copied">Список приложений скопирован</string>
 </resources>

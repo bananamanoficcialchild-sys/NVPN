@@ -15,6 +15,7 @@ import io.github.bananamanoficcialchild.nvpn.core.AppRoutingPolicy
 import io.github.bananamanoficcialchild.nvpn.core.NativeCiadpi
 import io.github.bananamanoficcialchild.nvpn.core.NvpnPrefs
 import io.github.bananamanoficcialchild.nvpn.core.NvpnStrategies
+import io.github.bananamanoficcialchild.nvpn.core.SmartAppClassifier
 import io.github.bananamanoficcialchild.nvpn.dns.NvpnDnsResolver
 import io.github.bananamanoficcialchild.nvpn.nekoray.CustomRouteRule
 import io.github.bananamanoficcialchild.nvpn.nekoray.LiveConnectionInfo
@@ -47,8 +48,20 @@ data class InstalledAppItem(
     val packageName: String,
     val label: String,
     val isSystem: Boolean,
-    val isRussianService: Boolean
-)
+    val isRussianService: Boolean,
+    val androidCategory: Int = SmartAppClassifier.CAT_UNDEFINED,
+    val isGameFlag: Boolean = false,
+    val smartCategory: SmartAppClassifier.AppCategory = SmartAppClassifier.AppCategory.OTHER_UNBLOCKED,
+    val russiaBehavior: SmartAppClassifier.RussiaBehavior = SmartAppClassifier.RussiaBehavior.UNCHANGED_IN_RUSSIA
+) {
+    fun toMetadata(): SmartAppClassifier.AppMetadata = SmartAppClassifier.AppMetadata(
+        packageName = packageName,
+        label = label,
+        isSystem = isSystem,
+        androidCategory = androidCategory,
+        isGameFlag = isGameFlag
+    )
+}
 
 data class DiagnosticReport(
     val running: Boolean = false,
@@ -72,7 +85,6 @@ data class UiPrefsSnapshot(
     val calmFrostedLook: Boolean,
     val animationStyle: NvpnPrefs.AnimationStyle,
     val animationStrength: Float,
-    val ripplesEnabled: Boolean,
     val introEnabled: Boolean,
     val performanceTier: NvpnPrefs.PerformanceTier,
     val uiScale: Float
@@ -151,7 +163,6 @@ class NvpnViewModel(application: Application) : AndroidViewModel(application) {
         calmFrostedLook = NvpnPrefs.isCalmFrostedLook(appCtx),
         animationStyle = NvpnPrefs.getAnimationStyle(appCtx),
         animationStrength = NvpnPrefs.getAnimationStrength(appCtx),
-        ripplesEnabled = NvpnPrefs.isRipplesEnabled(appCtx),
         introEnabled = NvpnPrefs.isIntroEnabled(appCtx),
         performanceTier = NvpnPrefs.getPerformanceTier(appCtx),
         uiScale = NvpnPrefs.getUiScale(appCtx)
@@ -612,11 +623,31 @@ class NvpnViewModel(application: Application) : AndroidViewModel(application) {
                     } catch (_: Throwable) {
                         info.packageName
                     }
+                    val androidCat = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                        info.category
+                    } else {
+                        SmartAppClassifier.CAT_UNDEFINED
+                    }
+                    @Suppress("DEPRECATION")
+                    val isGame = androidCat == SmartAppClassifier.CAT_GAME ||
+                        (info.flags and ApplicationInfo.FLAG_IS_GAME) != 0
+                    val meta = SmartAppClassifier.AppMetadata(
+                        packageName = info.packageName,
+                        label = label,
+                        isSystem = isSys,
+                        androidCategory = androidCat,
+                        isGameFlag = isGame
+                    )
+                    val classified = SmartAppClassifier.classify(meta)
                     InstalledAppItem(
                         packageName = info.packageName,
                         label = label,
                         isSystem = isSys,
-                        isRussianService = AppRoutingPolicy.isRussianServicePackage(info.packageName)
+                        isRussianService = AppRoutingPolicy.isRussianServicePackage(info.packageName),
+                        androidCategory = androidCat,
+                        isGameFlag = isGame,
+                        smartCategory = classified.category,
+                        russiaBehavior = classified.russiaBehavior
                     )
                 }
                 .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label })
@@ -688,6 +719,32 @@ class NvpnViewModel(application: Application) : AndroidViewModel(application) {
         _prefs.value = loadPrefs()
         NvpnVpnService.reloadVpnIfRunning(appCtx)
         return detected.size
+    }
+
+    fun applyAiPlan(plan: SmartAppClassifier.AiPlan) {
+        if (plan.isEmpty) {
+            showToast(plan.summary)
+            return
+        }
+        if (_prefs.value.tunnelMode == AppRoutingPolicy.TunnelMode.EXCLUDE_SELECTED) {
+            val nextDirect = _prefs.value.directApps.toMutableSet()
+            nextDirect.addAll(plan.setToDirect)
+            nextDirect.removeAll(plan.setToNvpn)
+            NvpnPrefs.setDirectApps(appCtx, nextDirect)
+        } else {
+            val nextIncluded = _prefs.value.includedApps.toMutableSet()
+            nextIncluded.addAll(plan.setToNvpn)
+            nextIncluded.removeAll(plan.setToDirect)
+            NvpnPrefs.setIncludedApps(appCtx, nextIncluded)
+        }
+        _prefs.value = loadPrefs()
+        NvpnVpnService.reloadVpnIfRunning(appCtx)
+        showToast(plan.summary)
+    }
+
+    fun exportInstalledAppsList(): String {
+        val metas = _installedApps.value.map { it.toMetadata() }
+        return SmartAppClassifier.exportAppListForLibrary(metas, includeSystemApps = _prefs.value.showSystemApps)
     }
 
     fun clearPerAppRules() {
@@ -780,11 +837,6 @@ class NvpnViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setAnimationStrength(value: Float) {
         NvpnPrefs.setAnimationStrength(appCtx, value)
-        _prefs.value = loadPrefs()
-    }
-
-    fun setRipplesEnabled(enabled: Boolean) {
-        NvpnPrefs.setRipplesEnabled(appCtx, enabled)
         _prefs.value = loadPrefs()
     }
 

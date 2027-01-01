@@ -48,8 +48,10 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -57,11 +59,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -77,11 +82,12 @@ import io.github.bananamanoficcialchild.nvpn.ui.theme.LocalNvpnVisuals
 import io.github.bananamanoficcialchild.nvpn.ui.theme.NvpnPalettes
 import io.github.bananamanoficcialchild.nvpn.update.UpdateManifestParser
 import io.github.bananamanoficcialchild.nvpn.vpn.NvpnState
+import kotlin.math.pow
 
 /**
  * Ultra-clean, zero-clutter Home screen:
  * - Minimal header (N logo + NVPN + status pill)
- * - Cinematic Power Orb with rotating connecting sweep, turn-on burst rings & turn-off recoil
+ * - Cinematic Power Orb with behind-the-button Turn-ON / Turn-OFF radial waves
  * - Single clean active tunnel selector pill
  * - Minimal traffic pill shown ONLY when connected
  */
@@ -98,6 +104,7 @@ fun HomeScreen(
     onOpenAppsTab: () -> Unit,
     onOpenSettingsTab: () -> Unit,
     onInstallUpdate: () -> Unit,
+    onOrbBoundsChanged: (center: Offset, radiusPx: Float) -> Unit,
     contentPadding: PaddingValues
 ) {
     val cs = MaterialTheme.colorScheme
@@ -110,11 +117,18 @@ fun HomeScreen(
     val activeStrategy = NvpnStrategies.byId(vpnState.activeStrategyId)
     val activeGroup = nekoStore.groups.firstOrNull { it.id == activeProfile.groupId }
 
+    DisposableEffect(Unit) {
+        onDispose {
+            onOrbBoundsChanged(Offset.Unspecified, 0f)
+        }
+    }
+
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
 
     val orbKick = remember { Animatable(1f) }
     val ringBurst = remember { Animatable(0f) }
+    var burstDir by remember { mutableIntStateOf(0) } // 1=turn-on outward, -1=turn-off inward
     var lastConn by remember { mutableStateOf(vpnState.connectionState) }
 
     LaunchedEffect(vpnState.connectionState) {
@@ -123,13 +137,19 @@ fun HomeScreen(
         val nowOff = vpnState.connectionState == NvpnState.ConnectionState.DISCONNECTED
         lastConn = vpnState.connectionState
         if (!wasConnected && nowConnected) {
-            orbKick.snapTo(0.88f)
-            orbKick.animateTo(1f, tween(visuals.durationMs(1.3f), easing = visuals.bounceEasing()))
+            burstDir = 1
+            orbKick.snapTo(0.90f)
+            orbKick.animateTo(1f, tween(visuals.durationMs(1.25f), easing = visuals.bounceEasing()))
             ringBurst.snapTo(0f)
-            ringBurst.animateTo(1f, tween(950, easing = LinearEasing))
+            ringBurst.animateTo(1f, tween(980, easing = LinearEasing))
+            burstDir = 0
         } else if (wasConnected && nowOff) {
-            orbKick.snapTo(0.92f)
+            burstDir = -1
+            orbKick.snapTo(0.94f)
             orbKick.animateTo(1f, tween(visuals.durationMs(1.1f), easing = visuals.easing()))
+            ringBurst.snapTo(0f)
+            ringBurst.animateTo(1f, tween(760, easing = LinearEasing))
+            burstDir = 0
         }
     }
 
@@ -255,9 +275,9 @@ fun HomeScreen(
 
         Spacer(Modifier.weight(1f))
 
-        // Cinematic Hero Power Orb
+        // Cinematic Hero Power Orb (all rings render strictly BEHIND the button rim)
         Box(
-            modifier = Modifier.size(236.dp),
+            modifier = Modifier.size(260.dp),
             contentAlignment = Alignment.Center
         ) {
             val haloColor = cs.primary
@@ -267,34 +287,52 @@ fun HomeScreen(
                 listOf(Color.Transparent, visuals.palette.bright, cs.primary, Color.Transparent)
             }
 
-            // Ambient breathing aura + connecting orbital sweep + lock-in burst rings
+            // Drawn BEFORE the Power Orb button so every glow, arc, and wave stays directly behind it
             Canvas(modifier = Modifier.fillMaxSize()) {
-                val rBase = 86.dp.toPx()
+                val rOrb = 82.dp.toPx() // Exact radius of the 164dp Power Orb button
                 if (isConnected || isBusy) {
                     drawCircle(
                         brush = Brush.radialGradient(
                             colors = listOf(haloColor.copy(alpha = if (isConnected) 0.34f else 0.24f), Color.Transparent),
-                            radius = rBase * haloBreath * 1.32f
+                            radius = rOrb * haloBreath * 1.38f
                         ),
-                        radius = rBase * haloBreath * 1.32f
+                        radius = rOrb * haloBreath * 1.38f
                     )
                 }
                 if (isBusy) {
                     rotate(spinAngle) {
                         drawCircle(
                             brush = Brush.sweepGradient(orbitColors),
-                            radius = rBase + 10.dp.toPx(),
+                            radius = rOrb + 10.dp.toPx(),
                             style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round)
                         )
                     }
                 }
                 val bp = ringBurst.value
-                if (bp > 0.01f && bp < 0.99f) {
-                    val alpha1 = (1f - bp) * 0.55f
+                if (burstDir == 1 && bp > 0.01f && bp < 0.99f) {
+                    val ease1 = 1f - (1f - bp).pow(2.4f)
+                    val alpha1 = (1f - bp) * 0.62f
                     drawCircle(
                         color = visuals.palette.bright.copy(alpha = alpha1),
-                        radius = rBase + bp * 44.dp.toPx(),
-                        style = Stroke(width = (3.5f * (1f - bp)).dp.toPx().coerceAtLeast(1f))
+                        radius = rOrb + ease1 * 56.dp.toPx(),
+                        style = Stroke(width = (4.0f * (1f - bp)).dp.toPx().coerceAtLeast(1f))
+                    )
+                    if (bp > 0.16f) {
+                        val p2 = ((bp - 0.16f) / 0.84f).coerceIn(0f, 1f)
+                        val ease2 = 1f - (1f - p2).pow(2.0f)
+                        drawCircle(
+                            color = cs.primary.copy(alpha = (1f - p2) * 0.36f),
+                            radius = rOrb + ease2 * 46.dp.toPx(),
+                            style = Stroke(width = (2.8f * (1f - p2)).dp.toPx().coerceAtLeast(1f))
+                        )
+                    }
+                } else if (burstDir == -1 && bp > 0.01f && bp < 0.99f) {
+                    val ease = bp * bp * (3f - 2f * bp)
+                    val alpha = (1f - bp) * 0.48f
+                    drawCircle(
+                        color = Color(0xFF94A3B8).copy(alpha = alpha),
+                        radius = rOrb + (1f - ease) * 48.dp.toPx(),
+                        style = Stroke(width = (3.2f * (1f - bp)).dp.toPx().coerceAtLeast(1f))
                     )
                 }
             }
@@ -302,6 +340,14 @@ fun HomeScreen(
             Box(
                 modifier = Modifier
                     .size(164.dp)
+                    .onGloballyPositioned { coords ->
+                        val pos = coords.positionInWindow()
+                        val sz = coords.size
+                        onOrbBoundsChanged(
+                            Offset(pos.x + sz.width / 2f, pos.y + sz.height / 2f),
+                            minOf(sz.width, sz.height) / 2f
+                        )
+                    }
                     .scale(pressScale * orbKick.value)
                     .clip(CircleShape)
                     .then(

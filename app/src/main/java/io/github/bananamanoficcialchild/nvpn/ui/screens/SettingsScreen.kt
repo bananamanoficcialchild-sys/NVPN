@@ -132,7 +132,6 @@ fun SettingsScreen(
     onSetCalmFrostedLook: (Boolean) -> Unit,
     onSetAnimationStyle: (NvpnPrefs.AnimationStyle) -> Unit,
     onSetAnimationStrength: (Float) -> Unit,
-    onSetRipplesEnabled: (Boolean) -> Unit,
     onSetIntroEnabled: (Boolean) -> Unit,
     onPreviewIntro: () -> Unit,
     onSetPerformanceTier: (NvpnPrefs.PerformanceTier) -> Unit,
@@ -207,7 +206,6 @@ fun SettingsScreen(
                         prefs = prefs,
                         onSetAnimationStyle = onSetAnimationStyle,
                         onSetAnimationStrength = onSetAnimationStrength,
-                        onSetRipplesEnabled = onSetRipplesEnabled,
                         onSetIntroEnabled = onSetIntroEnabled,
                         onPreviewIntro = onPreviewIntro,
                         onSetPerformanceTier = onSetPerformanceTier
@@ -342,7 +340,7 @@ private fun SettingsRootMenu(
             icon = Icons.Rounded.AutoAwesome,
             title = stringResource(R.string.section_motion_effects),
             summary = prefs.animationStyle.label,
-            keywords = "animation ripple huygens wake intro tier motion silky snappy playful liquid"
+            keywords = "animation intro tier motion silky snappy playful liquid edge lighting"
         )
     ).filter { q.isEmpty() || it.title.lowercase().contains(q) || it.summary.lowercase().contains(q) || it.keywords.contains(q) }
 
@@ -703,7 +701,6 @@ private fun MotionSubPage(
     prefs: UiPrefsSnapshot,
     onSetAnimationStyle: (NvpnPrefs.AnimationStyle) -> Unit,
     onSetAnimationStrength: (Float) -> Unit,
-    onSetRipplesEnabled: (Boolean) -> Unit,
     onSetIntroEnabled: (Boolean) -> Unit,
     onPreviewIntro: () -> Unit,
     onSetPerformanceTier: (NvpnPrefs.PerformanceTier) -> Unit
@@ -734,13 +731,7 @@ private fun MotionSubPage(
     }
 
     SubSectionCard {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            ToggleSettingRow(
-                title = stringResource(R.string.pref_ripples_title),
-                checked = prefs.ripplesEnabled,
-                onCheckedChange = onSetRipplesEnabled
-            )
-            Hairline()
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             ToggleSettingRow(
                 title = stringResource(R.string.pref_intro_title),
                 checked = prefs.introEnabled,

@@ -7,7 +7,7 @@ import android.content.SharedPreferences
  * Persistent settings store for NVPN: active strategy, split-tunnel mode, per-app bypass/direct
  * lists, Russian preset state, per-network winning strategy cache, all 9 NewTUBE themes + dark mode,
  * full NewTUBE appearance & motion preferences (glassiness, calm frosted look, animation style &
- * strength, Huygens ripples, launch intro, performance tier, UI scale), auto-network adaptation,
+ * strength, launch intro, performance tier, UI scale), auto-network adaptation,
  * start-on-boot, and update preferences.
  */
 object NvpnPrefs {
@@ -30,7 +30,6 @@ object NvpnPrefs {
     private const val KEY_CALM_FROSTED = "nt_calm_frosted"
     private const val KEY_ANIM_STYLE = "nt_anim_style"
     private const val KEY_ANIM_STRENGTH = "nt_anim_strength"
-    private const val KEY_RIPPLES_ENABLED = "nt_ripples_enabled"
     private const val KEY_INTRO_ENABLED = "nt_intro_enabled"
     private const val KEY_PERF_TIER = "nt_perf_tier"
     private const val KEY_UI_SCALE = "nt_ui_scale"
@@ -249,13 +248,6 @@ object NvpnPrefs {
 
     fun setAnimationStrength(context: Context, value: Float) {
         prefs(context).edit().putFloat(KEY_ANIM_STRENGTH, value.coerceIn(0f, 1.5f)).apply()
-    }
-
-    fun isRipplesEnabled(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_RIPPLES_ENABLED, true)
-
-    fun setRipplesEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_RIPPLES_ENABLED, enabled).apply()
     }
 
     fun isIntroEnabled(context: Context): Boolean =

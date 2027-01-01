@@ -167,9 +167,7 @@
     <string name="pref_anim_style_title">Animation style</string>
     <string name="pref_anim_style_summary">Changes springs, curves, and bottom-bar droplet physics app-wide</string>
     <string name="pref_anim_strength_title">Animation strength</string>
-    <string name="pref_anim_strength_summary">Scales motion duration, bounce, and ripple intensity (0%–150%)</string>
-    <string name="pref_ripples_title">Ripple effects</string>
-    <string name="pref_ripples_summary">Continuous Huygens V-wake drag trails &amp; tap droplets</string>
+    <string name="pref_anim_strength_summary">Scales motion duration and edge-lighting intensity (0%–150%)</string>
     <string name="pref_intro_title">Launch intro animation</string>
     <string name="pref_intro_summary">Flat single-color NewTUBE intro with concentric radiating N marks</string>
     <string name="action_preview_intro">Preview launch intro</string>
@@ -179,4 +177,14 @@
     <string name="settings_group_look_feel">Look &amp; feel</string>
     <string name="settings_group_tunnel">Tunnel &amp; engine</string>
     <string name="settings_group_app">App</string>
+
+    <string name="action_ai_scan">AI Scan</string>
+    <string name="ai_assistant_title">AI App Assistant</string>
+    <string name="ai_assistant_hint">e.g. Deselect all games, or apps unchanged in Russia…</string>
+    <string name="ai_preset_smart_ru">Smart RU Split</string>
+    <string name="ai_preset_no_games">No Games</string>
+    <string name="ai_preset_unchanged_ru">Unchanged in RU</string>
+    <string name="action_copy_app_list">Copy app list</string>
+    <string name="action_apply">Apply</string>
+    <string name="toast_app_list_copied">App list copied to clipboard</string>
 </resources>

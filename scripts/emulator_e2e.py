@@ -185,12 +185,27 @@ def main():
     assert find_node(home_root, "Connect") is not None, f"Expected Connect button on Home: {home_texts}"
     print("[OK] Home screen rendered cleanly.")
 
-    print("[3/8] Opening Apps tab and testing 'Exclude Russian Apps' preset + Routing subtab...")
+    print("[3/8] Opening Apps tab and testing AI Scan assistant + 'Exclude Russian Apps' + Routing subtab...", flush=True)
     apps_tab = find_node(home_root, "Apps")
     assert apps_tab is not None, f"Could not find Apps tab: {home_texts}"
     tap_node(apps_tab)
     time.sleep(2.5)
     check_logcat_clean(pkg, "apps tab")
+    apps_root = dump_ui()
+    ai_btn = find_node(apps_root, "AI Scan")
+    assert ai_btn is not None, f"Expected 'AI Scan' button! Visible: {find_all_texts(apps_root)[:25]}"
+    tap_node(ai_btn)
+    time.sleep(1.2)
+    ai_ui = dump_ui()
+    ai_texts = find_all_texts(ai_ui)
+    assert any("AI App Assistant" in t for t in ai_texts), f"Expected AI App Assistant dialog! Visible: {ai_texts[:20]}"
+    assert find_node(ai_ui, "Copy app list") is not None, f"Expected 'Copy app list' button in AI Assistant! Visible: {ai_texts[:20]}"
+    cancel_btn = find_node(ai_ui, "Cancel")
+    if cancel_btn is not None:
+        tap_node(cancel_btn)
+    else:
+        adb("shell", "input", "keyevent", "4")
+    time.sleep(1.0)
     apps_root = dump_ui()
     ru_btn = find_node(apps_root, "Exclude Russian Apps")
     assert ru_btn is not None, f"Expected 'Exclude Russian Apps' button! Visible: {find_all_texts(apps_root)[:25]}"
@@ -201,21 +216,17 @@ def main():
     tap_node(routing_sub)
     time.sleep(1.2)
     check_logcat_clean(pkg, "routing subtab")
-    print("[OK] Apps + Exclude Russian Apps preset + Routing subtab verified.")
+    print("[OK] Apps + AI Scan assistant + Exclude Russian Apps preset + Routing subtab verified.", flush=True)
 
-    print("[4/8] Opening Settings tab, verifying clean categories, drill-down subpages & AGSL ripples...")
+    print("[4/8] Opening Settings tab, verifying clean categories & Appearance drill-down...", flush=True)
     settings_tab = find_node(dump_ui(), "Settings")
     assert settings_tab is not None, "Could not find Settings tab"
     tap_node(settings_tab)
-    time.sleep(2.0)
-    # Perform a drag swipe to actively exercise the live Android 13 AGSL Huygens V-wake ripple shader!
-    adb("shell", "input", "swipe", "250", "800", "750", "500", "350")
-    time.sleep(2.2)
-    check_logcat_clean(pkg, "settings tab + AGSL ripple swipe")
+    time.sleep(1.8)
+    check_logcat_clean(pkg, "settings tab")
     set_root = dump_ui()
     set_texts = find_all_texts(set_root)
     assert any("Dense Step Split 1:8:1" in t for t in set_texts), f"Missing default #1 strategy summary in Settings! Visible: {set_texts[:30]}"
-    # Drill into Appearance subpage and verify all NewTUBE theme pills render cleanly
     app_row = find_node(set_root, "Appearance")
     assert app_row is not None, f"Missing Appearance category in Settings! Visible: {set_texts[:30]}"
     tap_node(app_row)
@@ -226,7 +237,7 @@ def main():
     adb("shell", "input", "keyevent", "4")  # Back to Settings root
     time.sleep(1.0)
     check_logcat_clean(pkg, "settings back")
-    print("[OK] Clean categorized Settings, Appearance themes, and live AGSL Huygens ripples verified.")
+    print("[OK] Clean categorized Settings & Appearance themes verified.", flush=True)
 
     print("[5/8] Returning to Home and connecting Built-in Anti-DPI VpnService...")
     home_tab = find_node(set_root, "Home")

@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.bananamanoficcialchild.nvpn.R
 import io.github.bananamanoficcialchild.nvpn.core.AppRoutingPolicy
+import io.github.bananamanoficcialchild.nvpn.core.SmartAppClassifier
 import io.github.bananamanoficcialchild.nvpn.nekoray.LiveConnectionInfo
 import io.github.bananamanoficcialchild.nvpn.nekoray.NekoCoreSettings
 import io.github.bananamanoficcialchild.nvpn.nekoray.NekoRepository
@@ -91,6 +92,8 @@ fun AppsAndRulesScreen(
     onSetShowSystemApps: (Boolean) -> Unit,
     onToggleAppBypass: (String, Boolean) -> Unit,
     onExcludeRussianApps: () -> Unit,
+    onApplyAiPlan: (SmartAppClassifier.AiPlan) -> Unit,
+    onExportAppList: () -> String,
     onClearPerAppRules: () -> Unit,
     onUpdateCoreSettings: ((NekoCoreSettings) -> NekoCoreSettings) -> Unit,
     onAddCustomRule: (RouteMatchType, String, RouteAction) -> Unit,
@@ -146,6 +149,9 @@ fun AppsAndRulesScreen(
                 onSetShowSystemApps = onSetShowSystemApps,
                 onToggleAppBypass = onToggleAppBypass,
                 onExcludeRussianApps = onExcludeRussianApps,
+                onApplyAiPlan = onApplyAiPlan,
+                onExportAppList = onExportAppList,
+                onCopyToast = onCopyToast,
                 onClearRules = onClearPerAppRules,
                 contentPadding = childPadding
             )

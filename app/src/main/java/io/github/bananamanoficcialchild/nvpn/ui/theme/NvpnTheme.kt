@@ -112,7 +112,6 @@ data class NvpnVisualConfig(
     val calmFrostedLook: Boolean = false,
     val animationStyle: NvpnPrefs.AnimationStyle = NvpnPrefs.AnimationStyle.LIQUID,
     val animationStrength: Float = 1.0f,
-    val ripplesEnabled: Boolean = true,
     val performanceTier: NvpnPrefs.PerformanceTier = NvpnPrefs.PerformanceTier.AUTO,
     val uiScale: Float = 1.0f
 ) {
@@ -166,7 +165,6 @@ fun NvpnTheme(
     calmFrostedLook: Boolean = false,
     animationStyle: NvpnPrefs.AnimationStyle = NvpnPrefs.AnimationStyle.LIQUID,
     animationStrength: Float = 1.0f,
-    ripplesEnabled: Boolean = true,
     performanceTier: NvpnPrefs.PerformanceTier = NvpnPrefs.PerformanceTier.AUTO,
     uiScale: Float = 1.0f,
     content: @Composable () -> Unit
@@ -228,7 +226,6 @@ fun NvpnTheme(
         calmFrostedLook = calmFrostedLook,
         animationStyle = animationStyle,
         animationStrength = animationStrength,
-        ripplesEnabled = ripplesEnabled,
         performanceTier = performanceTier,
         uiScale = uiScale
     )
