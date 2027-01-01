@@ -360,7 +360,9 @@ object SingBoxConfigGenerator {
             ob.put("detour", detourTag)
         }
         if (coreSettings.turboLowLatency && isTcpDialerType(profile.type)) {
-            ob.put("tcp_fast_open", true)
+            if (profile.type != ProfileType.ANYTLS) {
+                ob.put("tcp_fast_open", true)
+            }
             ob.put("connect_timeout", "4s")
         }
         outbounds.put(ob)
