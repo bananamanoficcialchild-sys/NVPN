@@ -80,7 +80,7 @@ object SmartAppClassifier {
     }
 
     // -------------------------------------------------------------------------
-    // Growing Curated App Library (v1 — add new phone lists right here!)
+    // Growing Curated App Library (v2 — expanded from user phone list: 220 apps)
     // -------------------------------------------------------------------------
 
     private val BANKING_PREFIXES = listOf(
@@ -93,19 +93,29 @@ object SmartAppClassifier {
         "ru.yoomoney", "ru.yoo.", "com.qiwi.", "ru.mw.", "ru.ubrr.",
         "ru.bspb.", "ru.akbars.", "ru.uralsib.", "ru.mkb.", "ru.rshb.",
         "ru.homecredit.", "ru.otpbank.", "ru.rencredit.", "ru.bcs.",
+        "com.yandex.bank",
+        "com.jccsmart", "com.google.android.apps.walletnfcrel",
         "com.revolut.", "com.paypal.", "com.binance.", "com.bybit.", "com.okinc."
     )
 
     private val SHOPPING_DELIVERY_PREFIXES = listOf(
         "ru.ozon.", "com.wildberries.", "ru.wildberries.", "com.avito.", "ru.avito.",
         "com.lamoda.", "ru.dns.", "ru.mvideo.", "ru.eldorado.", "ru.magnit.",
-        "ru.pyaterochka.", "ru.perekrestok.", "ru.x5.", "ru.samokat.", "ru.vprok.",
-        "ru.lenta.", "ru.citilink.", "ru.cdek.", "ru.boxberry.", "ru.instamart",
+        "ru.pyaterochka.", "ru.perekrestok.", "ru.x5.", "ru.samokat.", "ru.sbcs.store",
+        "ru.vprok.", "ru.lenta.", "ru.citilink.", "ru.cdek.", "ru.boxberry.", "ru.instamart",
         "ru.kuper", "ru.foodfox.", "ru.beru.", "ru.dodopizza.", "ru.dodo.",
+        "com.apegroup.mcdonaldsrussia",
         "ru.vkusvill.", "ru.fixprice.", "ru.sportmaster.", "ru.detmir.", "ru.letu.",
         "ru.goldapple.", "ru.apteka.", "ru.eapteka.", "ru.yandex.taxi",
         "ru.yandex.lavka", "ru.yandex.eda", "ru.yandex.market", "com.alibaba.aliexpress",
-        "ru.aliexpress.", "com.joom", "com.shein", "com.temu"
+        "ru.aliexpress.", "com.joom", "com.shein", "com.temu", "com.einnovation.temu",
+        "com.amazon.mShop.", "com.wolt.android", "com.ideas2life.foodymobile",
+        "com.lidl.eci.lidlplus", "com.mcdonalds.mobileapp", "com.larixon.bazaraki",
+        "com.bestsecret.main", "com.niobiumlabs.android.apps.skroutz"
+    )
+
+    private val RUSSIAN_SERVICE_EXTRA_EXACT = listOf(
+        "com.orgp.spbpodorozhnik"
     )
 
     private val GEO_BLOCKED_GAME_PREFIXES = listOf(
@@ -113,7 +123,9 @@ object SmartAppClassifier {
         "com.nianticlabs.",     // Pokemon GO, Ingress
         "com.ea.gp.fifamobile", // EA Sports FC Mobile
         "com.ea.game.pvz",      // EA titles geo-restricted in RU
-        "com.riotgames."        // Riot Games mobile titles
+        "com.riotgames.",       // Riot Games mobile titles
+        "com.nvidia.geforcenow",
+        "com.playstation.remoteplay"
     )
 
     private val UNBLOCKED_GAME_PREFIXES = listOf(
@@ -136,10 +148,12 @@ object SmartAppClassifier {
     private val BLOCKED_VIDEO_AUDIO_EXACT_OR_PREFIX = listOf(
         "com.google.android.youtube",
         "com.google.android.apps.youtube.",
+        "com.google.android.videos",
         "app.revanced.android.youtube",
         "app.rvx.android.youtube",
         "org.schabi.newpipe",
         "com.newtube.",
+        "io.github.aleixrodriala.arc.debug", // NewTube
         "io.github.bananamanoficcialchild.tubr",
         "com.netflix.mediaclient",
         "tv.twitch.android.app",
@@ -180,7 +194,12 @@ object SmartAppClassifier {
         "com.openai.chatgpt",
         "com.anthropic.claude",
         "com.google.android.apps.bard", // Google Gemini
+        "com.antigravity.mobile",       // Antigravity
+        "org.chromium.webapk.ae8f8c267b1a3a0e2_v2", // Antigravity WebAPK
         "ai.perplexity.app.android",
+        "ai.manus.agents",              // Cue / Manus AI
+        "com.suno.android",             // Suno AI
+        "com.lemon.lvoverseas",         // CapCut
         "com.microsoft.copilot",
         "ai.x.grok",
         "ai.character.app",
@@ -194,7 +213,8 @@ object SmartAppClassifier {
         "com.slack",
         "com.trello",
         "com.dropbox.android",
-        "com.protonmail.", "ch.protonmail.", "me.proton."
+        "com.protonmail.", "ch.protonmail.", "me.proton.",
+        "org.zwanoo.android.speedtest"  // Speedtest (blocked in RU)
     )
 
     private val BLOCKED_MESSENGER_EXACT_OR_PREFIX = listOf(
@@ -235,6 +255,8 @@ object SmartAppClassifier {
     )
 
     private val LOCAL_UTILITY_PREFIXES = listOf(
+        "llc.itdev.incy",
+        "com.wireguard.android",
         "com.google.android.calculator",
         "com.google.android.deskclock",
         "com.google.android.calendar",
@@ -244,6 +266,7 @@ object SmartAppClassifier {
         "com.google.android.keep",
         "com.google.android.apps.nbu.files",
         "com.google.android.apps.photos",
+        "com.google.android.apps.authenticator2",
         "com.google.android.GoogleCamera",
         "com.google.android.inputmethod.",
         "com.google.android.apps.recorder",
@@ -256,14 +279,22 @@ object SmartAppClassifier {
         "com.sec.android.app.clockpackage",
         "com.sec.android.app.popupcalculator",
         "com.sec.android.app.myfiles",
+        "com.sec.android.easyMover",
         "com.xiaomi.smarthome",
+        "com.tplink.iot",
+        "com.wizconnected.wiz2",
+        "com.yeelight.cherry",
+        "com.sony.songpal.mdr",
+        "com.nothing.smartcenter",
+        "com.pg.oralb.oralbapp",
         "com.tuya.smart",
         "com.huawei.health",
-        "com.hihonor.health",
+        "com.hihonor.",
         "com.xiaomi.wearable",
         "com.huami.watch.hmwatchmanager",
         "com.samsung.android.oneconnect",
         "com.samsung.android.app.watchmanager",
+        "com.microsoft.appmanager",
         "com.adobe.reader",
         "com.mxtech.videoplayer",
         "org.videolan.vlc",
@@ -274,6 +305,12 @@ object SmartAppClassifier {
         "ru.zdevs.zarchiver",
         "com.ghisler.android.TotalCommander",
         "com.alphainventor.filemanager",
+        "com.opautoclicker.autoclicker",
+        "xyz.zedler.patrick.tack",
+        "com.apkmirror.helper.prod",
+        "org.fdroid.fdroid",
+        "com.energo.rnapp",
+        "team.vcdesign.pulty",
         "com.touchtype.swiftkey",
         "com.teslacoilsw.launcher",
         "com.shazam.android"
@@ -300,7 +337,7 @@ object SmartAppClassifier {
         }
 
         // 3. Russian Services (Yandex, VK, Gosuslugi, carriers, local streaming — always direct)
-        if (AppRoutingPolicy.isRussianServicePackage(pkg)) {
+        if (AppRoutingPolicy.isRussianServicePackage(pkg) || matchesAny(pkg, RUSSIAN_SERVICE_EXTRA_EXACT)) {
             return Classification(AppCategory.RUSSIAN_SERVICE, RussiaBehavior.BREAKS_WITH_VPN)
         }
 

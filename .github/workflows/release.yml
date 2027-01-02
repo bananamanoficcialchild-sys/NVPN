@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Release tag to publish (e.g. v2.5.3)'
+        description: 'Release tag to publish (e.g. v2.5.4)'
         required: true
-        default: 'v2.5.3'
+        default: 'v2.5.4'
       developer_only:
         description: 'Publish under package.developer opt-in channel instead of public latest'
         type: boolean
@@ -172,9 +172,9 @@ jobs:
               ver: {
                   "versionCode": ver_code,
                   "changelog": [
-                      "Fixed edge-lighting glow staying stuck on screen after disconnecting: decoupled the Turn-ON/OFF burst animations from the connection-state LaunchedEffect so the fast DISCONNECTING -> DISCONNECTED transition never cancels or freezes the drain animation.",
-                      "Applied the same animation safety fix (with try/finally cleanup) to the Home Power Orb ring burst.",
-                      "Includes instant Disconnecting… / Connecting… loading flow and parallel native teardown from v2.5.2."
+                      "Expanded SmartAppClassifier library (v2) from real 220-app phone list: added NewTube, CapCut, Suno, Cue (Manus AI), Antigravity, Speedtest, GeForce NOW, PS Remote Play, and Google TV to NVPN routing.",
+                      "Added Russian & local banking/delivery/transit apps (Yandex Pay as Banking, Вкусно – и точка, Подорожник, Самокат, JCCsmart, Wolt, Foody, Lidl Plus, McDonald's, Amazon, Temu, Bazaraki, BESTSECRET, Skroutz) to Direct.",
+                      "Pinned VPN clients (INCY, WireGuard), Honor system suite, and smart-home/hardware utilities (Tapo, WiZ, Yeelight, Sony Sound Connect, Nothing X, Oral-B, Authenticator) to Local utility (Direct)."
                   ]
               }
           }
@@ -189,7 +189,7 @@ jobs:
       - name: Publish GitHub Release (arm64-v8a + universal + nvpn.json, zero .idsig)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ github.event.inputs.release_tag || 'v2.5.3' }}
+          RELEASE_TAG: ${{ github.event.inputs.release_tag || 'v2.5.4' }}
           DEVELOPER_ONLY: ${{ github.event.inputs.developer_only || 'false' }}
           NVPN_VER: ${{ env.NVPN_VER }}
           KEYSTORE_SHA256: ${{ env.KEYSTORE_SHA256 }}
@@ -206,12 +206,11 @@ jobs:
           fi
 
           NOTES="$(cat <<EOF
-          ### NVPN \`$VER\` — Edge-Lighting Stuck-Glow Fix
-          - **Fixed stuck edge glow after disconnecting:**
-            - Previously, fast \`DISCONNECTING -> DISCONNECTED\` transitions cancelled the running Turn-OFF animation coroutine before it cleared \`burstMode\`, leaving the edge glow frozen on screen.
-            - Both the full-screen edge-lighting drain and the Power Orb ring burst now run in dedicated sequence-keyed \`LaunchedEffect\` blocks with \`try/finally\` cleanup, so they always finish smoothly and clear completely.
-          - **Includes everything from \`v2.5.2\`:**
-            - Instant \`Disconnecting…\` / \`Connecting…\` loading flow, dedicated stop executor, parallel native teardown, and session cancellation guard.
+          ### NVPN \`$VER\` — Smart App Library v2 (220-App Update)
+          - **Newly routed via NVPN:** NewTube (\`io.github.aleixrodriala.arc.debug\`), CapCut, Suno, Cue (Manus AI), Antigravity (+ WebAPK), Speedtest, GeForce NOW, PS Remote Play, and Google TV.
+          - **Properly kept Direct (Banking, Shopping, Delivery & Transit):** Yandex Pay (now categorized as Banking & Pay), Вкусно – и точка, Подорожник, Самокат, Google Wallet, JCCsmart, Wolt, Foody, Lidl Plus, McDonald's, Amazon Shopping, Temu (\`com.einnovation.temu\`), Bazaraki, BESTSECRET, and Skroutz.
+          - **Local Utilities & Hardware (Direct):** INCY, WireGuard, Honor system suite (\`com.hihonor.*\`), Tapo, WiZ V2, Yeelight, Sound Connect, Nothing X, Oral-B, Authenticator, Smart Switch, Link to Windows, F-Droid, and APKMirror Installer.
+          - **Includes everything from \`v2.5.3\`:** Edge-lighting stuck-glow fix, instant \`Disconnecting…\` / \`Connecting…\` loading flow, and parallel native teardown.
           - **Permanent Release Signing Key (SHA-256):** \`$KEYSTORE_SHA256\` (upgrades cleanly in-place over previous versions).
 
           ### Direct Downloads

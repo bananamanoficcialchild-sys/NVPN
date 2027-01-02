@@ -86,4 +86,35 @@ class SmartAppClassifierTest {
         assertTrue(exported.contains("Minecraft | com.mojang.minecraftpe"))
         assertTrue(exported.contains("СберБанк | ru.sberbankmobile"))
     }
+
+    @Test
+    fun userPhoneLibraryEntriesClassifyCorrectly() {
+        val cases = listOf(
+            SmartAppClassifier.AppMetadata("io.github.aleixrodriala.arc.debug", "NewTube") to SmartAppClassifier.RussiaBehavior.NEEDS_VPN_IN_RUSSIA,
+            SmartAppClassifier.AppMetadata("com.lemon.lvoverseas", "CapCut") to SmartAppClassifier.RussiaBehavior.NEEDS_VPN_IN_RUSSIA,
+            SmartAppClassifier.AppMetadata("com.suno.android", "Suno") to SmartAppClassifier.RussiaBehavior.NEEDS_VPN_IN_RUSSIA,
+            SmartAppClassifier.AppMetadata("ai.manus.agents", "Cue") to SmartAppClassifier.RussiaBehavior.NEEDS_VPN_IN_RUSSIA,
+            SmartAppClassifier.AppMetadata("com.antigravity.mobile", "Antigravity") to SmartAppClassifier.RussiaBehavior.NEEDS_VPN_IN_RUSSIA,
+            SmartAppClassifier.AppMetadata("org.zwanoo.android.speedtest", "Speedtest") to SmartAppClassifier.RussiaBehavior.NEEDS_VPN_IN_RUSSIA,
+            SmartAppClassifier.AppMetadata("com.nvidia.geforcenow", "GeForce NOW") to SmartAppClassifier.RussiaBehavior.NEEDS_VPN_IN_RUSSIA,
+            SmartAppClassifier.AppMetadata("com.playstation.remoteplay", "PS Remote Play") to SmartAppClassifier.RussiaBehavior.NEEDS_VPN_IN_RUSSIA,
+            SmartAppClassifier.AppMetadata("com.google.android.videos", "Google TV") to SmartAppClassifier.RussiaBehavior.NEEDS_VPN_IN_RUSSIA,
+            SmartAppClassifier.AppMetadata("com.apegroup.mcdonaldsrussia", "Вкусно – и точка") to SmartAppClassifier.RussiaBehavior.BREAKS_WITH_VPN,
+            SmartAppClassifier.AppMetadata("com.orgp.spbpodorozhnik", "Подорожник") to SmartAppClassifier.RussiaBehavior.BREAKS_WITH_VPN,
+            SmartAppClassifier.AppMetadata("com.yandex.bank", "Yandex Pay") to SmartAppClassifier.RussiaBehavior.BREAKS_WITH_VPN,
+            SmartAppClassifier.AppMetadata("com.jccsmart", "JCCsmart") to SmartAppClassifier.RussiaBehavior.BREAKS_WITH_VPN,
+            SmartAppClassifier.AppMetadata("com.wolt.android", "Wolt") to SmartAppClassifier.RussiaBehavior.BREAKS_WITH_VPN,
+            SmartAppClassifier.AppMetadata("com.einnovation.temu", "Temu") to SmartAppClassifier.RussiaBehavior.BREAKS_WITH_VPN,
+            SmartAppClassifier.AppMetadata("llc.itdev.incy", "INCY") to SmartAppClassifier.RussiaBehavior.UNCHANGED_IN_RUSSIA,
+            SmartAppClassifier.AppMetadata("com.wireguard.android", "WireGuard") to SmartAppClassifier.RussiaBehavior.UNCHANGED_IN_RUSSIA,
+            SmartAppClassifier.AppMetadata("com.hihonor.health", "Honor Health") to SmartAppClassifier.RussiaBehavior.UNCHANGED_IN_RUSSIA
+        )
+        for ((app, expected) in cases) {
+            assertEquals("Wrong behavior for ${app.label} (${app.packageName})", expected, SmartAppClassifier.classify(app).russiaBehavior)
+        }
+        assertEquals(
+            SmartAppClassifier.AppCategory.BANKING_FINANCE,
+            SmartAppClassifier.classify(SmartAppClassifier.AppMetadata("com.yandex.bank", "Yandex Pay")).category
+        )
+    }
 }
