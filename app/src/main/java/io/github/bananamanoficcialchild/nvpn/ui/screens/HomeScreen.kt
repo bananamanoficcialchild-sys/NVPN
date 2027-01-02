@@ -131,6 +131,7 @@ fun HomeScreen(
     val orbKick = remember { Animatable(1f) }
     val ringBurst = remember { Animatable(0f) }
     var burstDir by remember { mutableIntStateOf(0) } // 1=turn-on outward, -1=turn-off inward
+    var ringBurstSeq by remember { mutableIntStateOf(0) }
     var lastConn by remember { mutableStateOf(vpnState.connectionState) }
 
     LaunchedEffect(vpnState.connectionState) {
@@ -141,18 +142,34 @@ fun HomeScreen(
         lastConn = vpnState.connectionState
         if (!wasConnected && nowConnected) {
             burstDir = 1
-            orbKick.snapTo(0.90f)
-            orbKick.animateTo(1f, tween(visuals.durationMs(1.25f), easing = visuals.bounceEasing()))
-            ringBurst.snapTo(0f)
-            ringBurst.animateTo(1f, tween(980, easing = LinearEasing))
-            burstDir = 0
+            ringBurstSeq++
         } else if (wasConnected && (nowDisconnecting || nowOff)) {
             burstDir = -1
-            orbKick.snapTo(0.94f)
-            orbKick.animateTo(1f, tween(visuals.durationMs(1.1f), easing = visuals.easing()))
-            ringBurst.snapTo(0f)
-            ringBurst.animateTo(1f, tween(760, easing = LinearEasing))
+            ringBurstSeq++
+        } else if (nowOff && burstDir != -1) {
             burstDir = 0
+        }
+    }
+
+    LaunchedEffect(ringBurstSeq) {
+        if (ringBurstSeq == 0 || burstDir == 0) return@LaunchedEffect
+        val mySeq = ringBurstSeq
+        val isOn = burstDir == 1
+        try {
+            orbKick.snapTo(if (isOn) 0.90f else 0.94f)
+            orbKick.animateTo(
+                1f,
+                tween(
+                    visuals.durationMs(if (isOn) 1.25f else 1.1f),
+                    easing = if (isOn) visuals.bounceEasing() else visuals.easing()
+                )
+            )
+            ringBurst.snapTo(0f)
+            ringBurst.animateTo(1f, tween(if (isOn) 980 else 760, easing = LinearEasing))
+        } finally {
+            if (mySeq == ringBurstSeq) {
+                burstDir = 0
+            }
         }
     }
 

@@ -239,6 +239,7 @@ fun VpnEdgeLightingOverlay(
 
     var prevState by remember { mutableStateOf(connectionState) }
     var burstMode by remember { mutableIntStateOf(0) } // 0=none, 2=turn-on surge, 4=turn-off drain
+    var burstSeq by remember { mutableIntStateOf(0) }
     val burstProgress = remember { Animatable(0f) }
     var continuousTime by remember { mutableFloatStateOf(0f) }
 
@@ -256,26 +257,30 @@ fun VpnEdgeLightingOverlay(
 
         if (!wasConnected && isNowConnected) {
             burstMode = 2
-            burstProgress.snapTo(0f)
-            burstProgress.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(
-                    durationMillis = (1400f * visuals.animationStrength.coerceIn(0.6f, 1.3f)).toInt(),
-                    easing = LinearEasing
-                )
-            )
-            burstMode = 0
+            burstSeq++
         } else if (wasConnected && (isNowDisconnecting || isNowDisconnected)) {
             burstMode = 4
+            burstSeq++
+        } else if (isNowDisconnected && burstMode != 4) {
+            burstMode = 0
+        }
+    }
+
+    LaunchedEffect(burstSeq, enabled) {
+        if (!enabled || burstSeq == 0 || burstMode == 0) return@LaunchedEffect
+        val mySeq = burstSeq
+        val isTurnOn = burstMode == 2
+        val durationMs = ((if (isTurnOn) 1400f else 900f) * visuals.animationStrength.coerceIn(0.6f, 1.3f)).toInt()
+        try {
             burstProgress.snapTo(0f)
             burstProgress.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(
-                    durationMillis = (900f * visuals.animationStrength.coerceIn(0.6f, 1.3f)).toInt(),
-                    easing = LinearEasing
-                )
+                animationSpec = tween(durationMillis = durationMs, easing = LinearEasing)
             )
-            burstMode = 0
+        } finally {
+            if (mySeq == burstSeq) {
+                burstMode = 0
+            }
         }
     }
 

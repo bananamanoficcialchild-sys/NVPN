@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Release tag to publish (e.g. v2.5.2)'
+        description: 'Release tag to publish (e.g. v2.5.3)'
         required: true
-        default: 'v2.5.2'
+        default: 'v2.5.3'
       developer_only:
         description: 'Publish under package.developer opt-in channel instead of public latest'
         type: boolean
@@ -172,9 +172,9 @@ jobs:
               ver: {
                   "versionCode": ver_code,
                   "changelog": [
-                      "Fixed VPN connect and disconnect lag: added instant Disconnecting… / Connecting… loading states, spinning orbit indicator behind the power orb, and immediate Turn-OFF edge-lighting drain on tap.",
-                      "Dedicated disconnect executor and parallel native teardown (DNS proxy stops first to unwind blocked queries, then hev-socks5-tunnel, sing-box, and ciadpi stop concurrently) reducing worst-case disconnect time from ~5s to under 1s.",
-                      "Added session generation guard so disconnecting mid-connect cleanly cancels the pending tunnel start without resurrecting it or flashing an error."
+                      "Fixed edge-lighting glow staying stuck on screen after disconnecting: decoupled the Turn-ON/OFF burst animations from the connection-state LaunchedEffect so the fast DISCONNECTING -> DISCONNECTED transition never cancels or freezes the drain animation.",
+                      "Applied the same animation safety fix (with try/finally cleanup) to the Home Power Orb ring burst.",
+                      "Includes instant Disconnecting… / Connecting… loading flow and parallel native teardown from v2.5.2."
                   ]
               }
           }
@@ -189,7 +189,7 @@ jobs:
       - name: Publish GitHub Release (arm64-v8a + universal + nvpn.json, zero .idsig)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ github.event.inputs.release_tag || 'v2.5.2' }}
+          RELEASE_TAG: ${{ github.event.inputs.release_tag || 'v2.5.3' }}
           DEVELOPER_ONLY: ${{ github.event.inputs.developer_only || 'false' }}
           NVPN_VER: ${{ env.NVPN_VER }}
           KEYSTORE_SHA256: ${{ env.KEYSTORE_SHA256 }}
@@ -206,16 +206,12 @@ jobs:
           fi
 
           NOTES="$(cat <<EOF
-          ### NVPN \`$VER\` — Instant Connect/Disconnect Loading Flow & Fast Parallel Teardown
-          - **Instant Visual Feedback:**
-            - New \`DISCONNECTING\` state updates the status pill, Quick Settings tile, and Power Orb button label (\`Disconnecting…\` / \`Connecting…\`) on the exact tap frame.
-            - Spinning silver orbit indicator behind the button and immediate Turn-OFF edge-lighting drain fire as soon as you press Disconnect.
-            - Duplicate taps are safely ignored while disconnecting.
-          - **Much Faster Teardown & Connect:**
-            - Disconnect now runs on a dedicated executor so it never waits behind an in-flight connect or stats poll.
-            - Local DNS proxy closes first (immediately unblocking in-flight queries instead of waiting on a 4s timeout), then \`hev-socks5-tunnel\`, \`sing-box\`, and \`ciadpi\` shut down **in parallel** with tighter stop timeouts (300ms for sing-box, 500ms for ciadpi).
-            - Faster \`sing-box\` readiness polling (25ms instead of 60ms) when connecting.
-            - Session generation guard cleanly aborts an in-flight connect if you tap Disconnect before it finishes.
+          ### NVPN \`$VER\` — Edge-Lighting Stuck-Glow Fix
+          - **Fixed stuck edge glow after disconnecting:**
+            - Previously, fast \`DISCONNECTING -> DISCONNECTED\` transitions cancelled the running Turn-OFF animation coroutine before it cleared \`burstMode\`, leaving the edge glow frozen on screen.
+            - Both the full-screen edge-lighting drain and the Power Orb ring burst now run in dedicated sequence-keyed \`LaunchedEffect\` blocks with \`try/finally\` cleanup, so they always finish smoothly and clear completely.
+          - **Includes everything from \`v2.5.2\`:**
+            - Instant \`Disconnecting…\` / \`Connecting…\` loading flow, dedicated stop executor, parallel native teardown, and session cancellation guard.
           - **Permanent Release Signing Key (SHA-256):** \`$KEYSTORE_SHA256\` (upgrades cleanly in-place over previous versions).
 
           ### Direct Downloads
