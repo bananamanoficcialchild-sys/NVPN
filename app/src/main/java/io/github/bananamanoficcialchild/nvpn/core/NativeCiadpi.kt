@@ -160,7 +160,7 @@ object NativeCiadpi {
         }
         if (t != null && t !== Thread.currentThread()) {
             try {
-                t.join(2500)
+                t.join(500)
             } catch (ie: InterruptedException) {
                 Thread.currentThread().interrupt()
             }

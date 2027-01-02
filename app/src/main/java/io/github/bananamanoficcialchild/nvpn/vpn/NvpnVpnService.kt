@@ -30,10 +30,12 @@ import io.github.bananamanoficcialchild.nvpn.nekoray.SingBoxConfigGenerator
 import io.github.bananamanoficcialchild.nvpn.nekoray.SingBoxEngine
 import io.github.bananamanoficcialchild.nvpn.ui.MainActivity
 import java.io.File
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Zero-root Android VpnService for NVPN supporting three seamless tunnel engines:
@@ -72,7 +74,13 @@ class NvpnVpnService : VpnService() {
         private const val TUN_PREFIX = 30
         private const val TUN_MTU = 8500
 
+        private val sessionGen = AtomicLong(0L)
+
         fun startVpn(context: Context) {
+            val cur = NvpnState.state.value.connectionState
+            if (cur == NvpnState.ConnectionState.DISCONNECTED || cur == NvpnState.ConnectionState.ERROR) {
+                NvpnState.update { it.copy(connectionState = NvpnState.ConnectionState.CONNECTING, lastError = null) }
+            }
             val intent = Intent(context, NvpnVpnService::class.java).setAction(ACTION_CONNECT)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 context.startForegroundService(intent)
@@ -82,12 +90,18 @@ class NvpnVpnService : VpnService() {
         }
 
         fun stopVpn(context: Context) {
+            sessionGen.incrementAndGet()
+            val cur = NvpnState.state.value.connectionState
+            if (cur != NvpnState.ConnectionState.DISCONNECTED && cur != NvpnState.ConnectionState.ERROR) {
+                NvpnState.update { it.copy(connectionState = NvpnState.ConnectionState.DISCONNECTING) }
+            }
             val intent = Intent(context, NvpnVpnService::class.java).setAction(ACTION_DISCONNECT)
             context.startService(intent)
         }
 
         fun reloadVpnIfRunning(context: Context) {
             if (!NvpnState.isConnectedOrConnecting()) return
+            NvpnState.update { it.copy(connectionState = NvpnState.ConnectionState.RELOADING, lastError = null) }
             val intent = Intent(context, NvpnVpnService::class.java).setAction(ACTION_RELOAD)
             context.startService(intent)
         }
@@ -96,6 +110,7 @@ class NvpnVpnService : VpnService() {
             NvpnPrefs.setStrategyId(context, strategyId)
             NvpnState.update { it.copy(activeStrategyId = NvpnStrategies.byId(strategyId).id) }
             if (!NvpnState.isConnectedOrConnecting()) return
+            NvpnState.update { it.copy(connectionState = NvpnState.ConnectionState.RELOADING, lastError = null) }
             val intent = Intent(context, NvpnVpnService::class.java)
                 .setAction(ACTION_SWITCH_STRATEGY)
                 .putExtra(EXTRA_STRATEGY_ID, strategyId)
@@ -106,8 +121,15 @@ class NvpnVpnService : VpnService() {
     private val worker: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { r ->
         Thread(r, "nvpn-vpn-worker").apply { isDaemon = true }
     }
+    private val stopExecutor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "nvpn-vpn-stop").apply { isDaemon = true }
+    }
+    private val stateLock = Any()
+    @Volatile
     private var tunInterface: ParcelFileDescriptor? = null
+    @Volatile
     private var dnsProxy: NvpnDnsProxy? = null
+    @Volatile
     private var statsTask: ScheduledFuture<*>? = null
 
     override fun onCreate() {
@@ -119,37 +141,48 @@ class NvpnVpnService : VpnService() {
         val action = intent?.action ?: ACTION_CONNECT
         when (action) {
             ACTION_DISCONNECT -> {
-                worker.execute {
-                    stopTunnelInternal(updatePref = true)
+                val gen = sessionGen.incrementAndGet()
+                val cur = NvpnState.state.value.connectionState
+                if (cur != NvpnState.ConnectionState.DISCONNECTED && cur != NvpnState.ConnectionState.ERROR) {
+                    NvpnState.update { it.copy(connectionState = NvpnState.ConnectionState.DISCONNECTING) }
+                }
+                stopExecutor.execute {
+                    stopTunnelInternal(updatePref = true, expectedGen = gen)
                     stopSelf()
                 }
                 return START_NOT_STICKY
             }
             ACTION_RELOAD -> {
+                val gen = sessionGen.incrementAndGet()
                 worker.execute {
+                    if (gen != sessionGen.get()) return@execute
                     if (tunInterface != null || NvpnState.isConnectedOrConnecting()) {
-                        startTunnelInternal(isReload = true)
+                        startTunnelInternal(isReload = true, gen = gen)
                     }
                 }
                 return START_STICKY
             }
             ACTION_SWITCH_STRATEGY -> {
                 val sid = intent?.getStringExtra(EXTRA_STRATEGY_ID)
+                val gen = sessionGen.incrementAndGet()
                 worker.execute {
+                    if (gen != sessionGen.get()) return@execute
                     if (!sid.isNullOrBlank()) {
                         NvpnPrefs.setStrategyId(this, sid)
                     }
                     if (tunInterface != null || NvpnState.isConnectedOrConnecting()) {
-                        startTunnelInternal(isReload = true)
+                        startTunnelInternal(isReload = true, gen = gen)
                     }
                 }
                 return START_STICKY
             }
             else -> {
+                val gen = sessionGen.incrementAndGet()
                 val activeLabel = resolveForegroundLabel()
                 promoteForeground(activeLabel)
                 worker.execute {
-                    startTunnelInternal(isReload = false)
+                    if (gen != sessionGen.get()) return@execute
+                    startTunnelInternal(isReload = false, gen = gen)
                 }
                 return START_STICKY
             }
@@ -158,17 +191,21 @@ class NvpnVpnService : VpnService() {
 
     override fun onRevoke() {
         Log.i(TAG, "VPN permission revoked by system")
-        worker.execute {
-            stopTunnelInternal(updatePref = true)
+        val gen = sessionGen.incrementAndGet()
+        NvpnState.update { it.copy(connectionState = NvpnState.ConnectionState.DISCONNECTING) }
+        stopExecutor.execute {
+            stopTunnelInternal(updatePref = true, expectedGen = gen)
             stopSelf()
         }
         super.onRevoke()
     }
 
     override fun onDestroy() {
-        worker.execute {
-            stopTunnelInternal(updatePref = false)
+        sessionGen.incrementAndGet()
+        stopExecutor.execute {
+            stopTunnelInternal(updatePref = false, expectedGen = sessionGen.get())
         }
+        stopExecutor.shutdown()
         worker.shutdown()
         super.onDestroy()
     }
@@ -183,7 +220,8 @@ class NvpnVpnService : VpnService() {
         }
     }
 
-    private fun startTunnelInternal(isReload: Boolean) {
+    private fun startTunnelInternal(isReload: Boolean, gen: Long) {
+        if (gen != sessionGen.get()) return
         val store = NekoRepository.load(this)
         val profile = store.activeProfile()
         val strategy = NvpnStrategies.byId(NvpnPrefs.getStrategyId(this))
@@ -325,9 +363,20 @@ class NvpnVpnService : VpnService() {
                 }
             }
 
+            if (gen != sessionGen.get()) {
+                teardownNativeComponentsOnly()
+                return
+            }
             val pfd = builder.establish()
                 ?: throw IllegalStateException("VpnService.Builder.establish() returned null (VPN permission missing or revoked)")
-            tunInterface = pfd
+            if (gen != sessionGen.get()) {
+                try { pfd.close() } catch (_: Throwable) {}
+                teardownNativeComponentsOnly()
+                return
+            }
+            synchronized(stateLock) {
+                tunInterface = pfd
+            }
 
             // Write hev-socks5-tunnel YAML config pointing to either libciadpi.so or libsingbox.so.
             val cfgFile = File(cacheDir, "nvpn-hev-tunnel.yml")
@@ -347,6 +396,10 @@ class NvpnVpnService : VpnService() {
             )
             if (!started) {
                 throw IllegalStateException("Failed to start libhev-socks5-tunnel.so")
+            }
+            if (gen != sessionGen.get()) {
+                teardownNativeComponentsOnly()
+                return
             }
 
             NvpnPrefs.setWasConnected(this, true)
@@ -383,6 +436,10 @@ class NvpnVpnService : VpnService() {
                     "ciadpi=$ciadpiPort, dropUdp=$dropNonDnsUdp)"
             )
         } catch (t: Throwable) {
+            if (gen != sessionGen.get()) {
+                teardownNativeComponentsOnly()
+                return
+            }
             Log.e(TAG, "Failed to establish NVPN tunnel: ${t.message}", t)
             SingBoxEngine.appendLog("[ERROR] ${t.message ?: "VPN start failed"}")
             teardownNativeComponentsOnly()
@@ -403,26 +460,28 @@ class NvpnVpnService : VpnService() {
         }
     }
 
-    private fun stopTunnelInternal(updatePref: Boolean) {
+    private fun stopTunnelInternal(updatePref: Boolean, expectedGen: Long) {
         teardownNativeComponentsOnly()
         if (updatePref) {
             NvpnPrefs.setWasConnected(this, false)
         }
-        NvpnState.update {
-            it.copy(
-                connectionState = NvpnState.ConnectionState.DISCONNECTED,
-                activeCiadpiPort = -1,
-                activeSingBoxPort = -1,
-                activeClashApiPort = -1,
-                activeDnsPort = -1,
-                connectedSinceMs = 0L,
-                stats = NativeTunForwarder.TrafficStats(0, 0, 0, 0)
-            )
-        }
-        NvpnTileService.requestListeningState(this)
-        try {
-            stopForeground(STOP_FOREGROUND_REMOVE)
-        } catch (_: Throwable) {
+        if (expectedGen == sessionGen.get()) {
+            NvpnState.update {
+                it.copy(
+                    connectionState = NvpnState.ConnectionState.DISCONNECTED,
+                    activeCiadpiPort = -1,
+                    activeSingBoxPort = -1,
+                    activeClashApiPort = -1,
+                    activeDnsPort = -1,
+                    connectedSinceMs = 0L,
+                    stats = NativeTunForwarder.TrafficStats(0, 0, 0, 0)
+                )
+            }
+            NvpnTileService.requestListeningState(this)
+            try {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+            } catch (_: Throwable) {
+            }
         }
         Log.i(TAG, "NVPN tunnel DISCONNECTED")
     }
@@ -431,32 +490,60 @@ class NvpnVpnService : VpnService() {
         statsTask?.cancel(false)
         statsTask = null
 
-        try {
-            NativeTunForwarder.stop()
-        } catch (_: Throwable) {
-        }
-
-        try {
-            tunInterface?.close()
-        } catch (_: Throwable) {
-        }
-        tunInterface = null
-
-        try {
-            SingBoxEngine.stop()
-        } catch (_: Throwable) {
-        }
-
-        try {
-            dnsProxy?.stop()
-        } catch (_: Throwable) {
-        }
+        // Stop DNS proxy FIRST (instant socket close) so any blocked in-flight DNS queries
+        // inside hev-socks5-tunnel unwind immediately instead of waiting on a 4s timeout.
+        val dns = dnsProxy
         dnsProxy = null
+        try {
+            dns?.stop()
+        } catch (_: Throwable) {
+        }
+
+        // Capture & detach TUN descriptor under lock.
+        val tun = synchronized(stateLock) {
+            val current = tunInterface
+            tunInterface = null
+            current
+        }
+
+        // Stop all three native engines in PARALLEL so total disconnect latency is max(t) not sum(t).
+        val latch = CountDownLatch(3)
+        Thread({
+            try {
+                NativeTunForwarder.stop()
+            } catch (_: Throwable) {
+            } finally {
+                try {
+                    tun?.close()
+                } catch (_: Throwable) {
+                }
+                latch.countDown()
+            }
+        }, "nvpn-stop-tun").apply { isDaemon = true; start() }
+
+        Thread({
+            try {
+                SingBoxEngine.stop()
+            } catch (_: Throwable) {
+            } finally {
+                latch.countDown()
+            }
+        }, "nvpn-stop-singbox").apply { isDaemon = true; start() }
+
+        Thread({
+            try {
+                NativeCiadpi.stop()
+                NativeCiadpi.setSocketProtector(null)
+            } catch (_: Throwable) {
+            } finally {
+                latch.countDown()
+            }
+        }, "nvpn-stop-ciadpi").apply { isDaemon = true; start() }
 
         try {
-            NativeCiadpi.stop()
-            NativeCiadpi.setSocketProtector(null)
-        } catch (_: Throwable) {
+            latch.await(900, TimeUnit.MILLISECONDS)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
         }
     }
 

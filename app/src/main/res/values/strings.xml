@@ -10,11 +10,14 @@
     <string name="status_connected">Connected</string>
     <string name="status_connecting">Connecting…</string>
     <string name="status_reloading">Updating…</string>
+    <string name="status_disconnecting">Disconnecting…</string>
     <string name="status_disconnected">Disconnected</string>
     <string name="status_error">Error</string>
 
     <string name="action_connect">Connect</string>
+    <string name="action_connecting">Connecting…</string>
     <string name="action_disconnect">Disconnect</string>
+    <string name="action_disconnecting">Disconnecting…</string>
     <string name="action_scan_fastest">Scan fastest strategy</string>
     <string name="action_scanning">Scanning Top 5 strategies…</string>
     <string name="action_auto_find_strategy">Auto-find fastest strategy</string>

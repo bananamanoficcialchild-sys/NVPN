@@ -20,6 +20,7 @@ object NvpnState {
         CONNECTING,
         CONNECTED,
         RELOADING,
+        DISCONNECTING,
         ERROR
     }
 
@@ -70,4 +71,6 @@ object NvpnState {
             s == ConnectionState.CONNECTING ||
             s == ConnectionState.RELOADING
     }
+
+    fun isDisconnecting(): Boolean = _state.value.connectionState == ConnectionState.DISCONNECTING
 }

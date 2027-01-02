@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Release tag to publish (e.g. v2.5.1)'
+        description: 'Release tag to publish (e.g. v2.5.2)'
         required: true
-        default: 'v2.5.1'
+        default: 'v2.5.2'
       developer_only:
         description: 'Publish under package.developer opt-in channel instead of public latest'
         type: boolean
@@ -172,9 +172,9 @@ jobs:
               ver: {
                   "versionCode": ver_code,
                   "changelog": [
-                      "Added native incy://crypt1/, incy://import/, and incy://add/ deep-link support (AES-256-GCM wire format from MIT @incy/link-encoder) so tapping or pasting INCY / Mavix VPN links imports directly into NVPN with provider name preserved.",
-                      "Registered incy:// scheme in AndroidManifest.xml so Android opens NVPN directly from Telegram bots, browsers, and QR codes.",
-                      "Behind-the-button VPN Turn-ON/OFF edge-lighting polish, zero ripples, on-device AI App Assistant (AI Scan) + Copy app list export, and Dual-Engine Anti-DPI (libciadpi.so) + Multi-Protocol VPN (sing-box 1.14.13)."
+                      "Fixed VPN connect and disconnect lag: added instant Disconnecting… / Connecting… loading states, spinning orbit indicator behind the power orb, and immediate Turn-OFF edge-lighting drain on tap.",
+                      "Dedicated disconnect executor and parallel native teardown (DNS proxy stops first to unwind blocked queries, then hev-socks5-tunnel, sing-box, and ciadpi stop concurrently) reducing worst-case disconnect time from ~5s to under 1s.",
+                      "Added session generation guard so disconnecting mid-connect cleanly cancels the pending tunnel start without resurrecting it or flashing an error."
                   ]
               }
           }
@@ -189,7 +189,7 @@ jobs:
       - name: Publish GitHub Release (arm64-v8a + universal + nvpn.json, zero .idsig)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ github.event.inputs.release_tag || 'v2.5.1' }}
+          RELEASE_TAG: ${{ github.event.inputs.release_tag || 'v2.5.2' }}
           DEVELOPER_ONLY: ${{ github.event.inputs.developer_only || 'false' }}
           NVPN_VER: ${{ env.NVPN_VER }}
           KEYSTORE_SHA256: ${{ env.KEYSTORE_SHA256 }}
@@ -206,12 +206,16 @@ jobs:
           fi
 
           NOTES="$(cat <<EOF
-          ### NVPN \`$VER\` — Native \`incy://crypt1/\` Deep-Link Support
-          - **Direct \`incy://\` Import & Decryption:**
-            - Supports \`incy://crypt1/<payload>\` (official MIT-licensed \`@incy/link-encoder\` AES-256-GCM wire format), \`incy://import/<url>\`, and \`incy://add/<uri>\`.
-            - Registered \`incy://\` in \`AndroidManifest.xml\` so tapping any INCY/Mavix link in Telegram or a browser opens NVPN and imports the subscription automatically (preserving the embedded provider display name).
-          - **Includes everything from \`v2.4.0\`:**
-            - Behind-the-button VPN Turn-ON/OFF edge-lighting polish, zero ripples, on-device **AI App Assistant** (\`✨ AI Scan\`) + **Copy app list** export, exact TUBR \`N\` launch intro, all 9 NewTUBE themes, and sliding Liquid Glass bottom bar.
+          ### NVPN \`$VER\` — Instant Connect/Disconnect Loading Flow & Fast Parallel Teardown
+          - **Instant Visual Feedback:**
+            - New \`DISCONNECTING\` state updates the status pill, Quick Settings tile, and Power Orb button label (\`Disconnecting…\` / \`Connecting…\`) on the exact tap frame.
+            - Spinning silver orbit indicator behind the button and immediate Turn-OFF edge-lighting drain fire as soon as you press Disconnect.
+            - Duplicate taps are safely ignored while disconnecting.
+          - **Much Faster Teardown & Connect:**
+            - Disconnect now runs on a dedicated executor so it never waits behind an in-flight connect or stats poll.
+            - Local DNS proxy closes first (immediately unblocking in-flight queries instead of waiting on a 4s timeout), then \`hev-socks5-tunnel\`, \`sing-box\`, and \`ciadpi\` shut down **in parallel** with tighter stop timeouts (300ms for sing-box, 500ms for ciadpi).
+            - Faster \`sing-box\` readiness polling (25ms instead of 60ms) when connecting.
+            - Session generation guard cleanly aborts an in-flight connect if you tap Disconnect before it finishes.
           - **Permanent Release Signing Key (SHA-256):** \`$KEYSTORE_SHA256\` (upgrades cleanly in-place over previous versions).
 
           ### Direct Downloads

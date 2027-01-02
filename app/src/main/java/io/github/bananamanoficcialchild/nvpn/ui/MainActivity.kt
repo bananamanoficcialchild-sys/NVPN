@@ -383,6 +383,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun toggleVpn() {
+        if (NvpnState.isDisconnecting()) return
         if (NvpnState.isConnectedOrConnecting()) {
             NvpnVpnService.stopVpn(this)
         } else {

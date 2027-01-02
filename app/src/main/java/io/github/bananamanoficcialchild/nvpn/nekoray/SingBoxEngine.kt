@@ -145,7 +145,7 @@ object SingBoxEngine {
                 return true to null
             }
             try {
-                Thread.sleep(60)
+                Thread.sleep(25)
             } catch (_: InterruptedException) {
                 break
             }
@@ -168,7 +168,7 @@ object SingBoxEngine {
         if (p != null) {
             try {
                 p.destroy()
-                if (!p.waitFor(1200, TimeUnit.MILLISECONDS)) {
+                if (!p.waitFor(300, TimeUnit.MILLISECONDS)) {
                     p.destroyForcibly()
                 }
             } catch (_: Throwable) {

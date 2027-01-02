@@ -36,6 +36,7 @@ class NvpnTileService : TileService() {
 
     override fun onClick() {
         super.onClick()
+        if (NvpnState.isDisconnecting()) return
         if (NvpnState.isConnectedOrConnecting()) {
             NvpnVpnService.stopVpn(this)
             syncTileState()
@@ -72,6 +73,7 @@ class NvpnTileService : TileService() {
         val active = snap.connectionState == NvpnState.ConnectionState.CONNECTED ||
             snap.connectionState == NvpnState.ConnectionState.CONNECTING ||
             snap.connectionState == NvpnState.ConnectionState.RELOADING
+        val disconnecting = snap.connectionState == NvpnState.ConnectionState.DISCONNECTING
         tile.state = if (active) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         tile.label = getString(R.string.app_name)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -81,7 +83,11 @@ class NvpnTileService : TileService() {
             } else {
                 profile.name
             }
-            tile.subtitle = if (active) activeLabel else getString(R.string.status_disconnected)
+            tile.subtitle = when {
+                disconnecting -> getString(R.string.status_disconnecting)
+                active -> activeLabel
+                else -> getString(R.string.status_disconnected)
+            }
         }
         tile.updateTile()
     }

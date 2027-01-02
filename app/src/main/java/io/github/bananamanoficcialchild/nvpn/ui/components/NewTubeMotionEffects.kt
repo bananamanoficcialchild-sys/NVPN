@@ -250,6 +250,7 @@ fun VpnEdgeLightingOverlay(
         }
         val wasConnected = prevState == NvpnState.ConnectionState.CONNECTED
         val isNowConnected = connectionState == NvpnState.ConnectionState.CONNECTED
+        val isNowDisconnecting = connectionState == NvpnState.ConnectionState.DISCONNECTING
         val isNowDisconnected = connectionState == NvpnState.ConnectionState.DISCONNECTED
         prevState = connectionState
 
@@ -264,13 +265,13 @@ fun VpnEdgeLightingOverlay(
                 )
             )
             burstMode = 0
-        } else if (wasConnected && isNowDisconnected) {
+        } else if (wasConnected && (isNowDisconnecting || isNowDisconnected)) {
             burstMode = 4
             burstProgress.snapTo(0f)
             burstProgress.animateTo(
                 targetValue = 1f,
                 animationSpec = tween(
-                    durationMillis = (1100f * visuals.animationStrength.coerceIn(0.6f, 1.3f)).toInt(),
+                    durationMillis = (900f * visuals.animationStrength.coerceIn(0.6f, 1.3f)).toInt(),
                     easing = LinearEasing
                 )
             )

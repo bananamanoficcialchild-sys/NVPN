@@ -110,8 +110,10 @@ fun HomeScreen(
     val cs = MaterialTheme.colorScheme
     val visuals = LocalNvpnVisuals.current
     val isConnected = vpnState.connectionState == NvpnState.ConnectionState.CONNECTED
-    val isBusy = vpnState.connectionState == NvpnState.ConnectionState.CONNECTING ||
+    val isDisconnecting = vpnState.connectionState == NvpnState.ConnectionState.DISCONNECTING
+    val isConnecting = vpnState.connectionState == NvpnState.ConnectionState.CONNECTING ||
         vpnState.connectionState == NvpnState.ConnectionState.RELOADING
+    val isBusy = isConnecting || isDisconnecting
     val activeProfile = nekoStore.activeProfile()
     val isBuiltIn = activeProfile.type == ProfileType.BUILTIN_ANTIDPI
     val activeStrategy = NvpnStrategies.byId(vpnState.activeStrategyId)
@@ -135,6 +137,7 @@ fun HomeScreen(
         val wasConnected = lastConn == NvpnState.ConnectionState.CONNECTED
         val nowConnected = vpnState.connectionState == NvpnState.ConnectionState.CONNECTED
         val nowOff = vpnState.connectionState == NvpnState.ConnectionState.DISCONNECTED
+        val nowDisconnecting = vpnState.connectionState == NvpnState.ConnectionState.DISCONNECTING
         lastConn = vpnState.connectionState
         if (!wasConnected && nowConnected) {
             burstDir = 1
@@ -143,7 +146,7 @@ fun HomeScreen(
             ringBurst.snapTo(0f)
             ringBurst.animateTo(1f, tween(980, easing = LinearEasing))
             burstDir = 0
-        } else if (wasConnected && nowOff) {
+        } else if (wasConnected && (nowDisconnecting || nowOff)) {
             burstDir = -1
             orbKick.snapTo(0.94f)
             orbKick.animateTo(1f, tween(visuals.durationMs(1.1f), easing = visuals.easing()))
@@ -154,14 +157,15 @@ fun HomeScreen(
     }
 
     val pressScale by animateFloatAsState(
-        targetValue = if (pressed) 0.93f else 1.0f,
+        targetValue = if (pressed && !isDisconnecting) 0.93f else 1.0f,
         animationSpec = tween(visuals.durationMs(0.45f), easing = visuals.bounceEasing()),
         label = "orb_press_scale"
     )
     val buttonColor by animateColorAsState(
         targetValue = when {
             isConnected -> cs.primary
-            isBusy -> cs.primary.copy(alpha = 0.72f)
+            isConnecting -> cs.primary.copy(alpha = 0.72f)
+            isDisconnecting -> Color(0xFF64748B).copy(alpha = 0.78f)
             else -> cs.surfaceVariant
         },
         animationSpec = tween(visuals.durationMs(1.0f), easing = visuals.easing()),
@@ -173,7 +177,7 @@ fun HomeScreen(
         inf.animateFloat(
             initialValue = 0f,
             targetValue = 360f,
-            animationSpec = infiniteRepeatable(tween(1400, easing = LinearEasing)),
+            animationSpec = infiniteRepeatable(tween(if (isDisconnecting) 900 else 1400, easing = LinearEasing)),
             label = "orb_spin"
         ).value
     } else {
@@ -228,6 +232,7 @@ fun HomeScreen(
                         NvpnState.ConnectionState.CONNECTED -> stringResource(R.string.status_connected)
                         NvpnState.ConnectionState.CONNECTING -> stringResource(R.string.status_connecting)
                         NvpnState.ConnectionState.RELOADING -> stringResource(R.string.status_reloading)
+                        NvpnState.ConnectionState.DISCONNECTING -> stringResource(R.string.status_disconnecting)
                         NvpnState.ConnectionState.ERROR -> stringResource(R.string.status_error)
                         NvpnState.ConnectionState.DISCONNECTED -> stringResource(R.string.status_disconnected)
                     },
@@ -281,10 +286,10 @@ fun HomeScreen(
             contentAlignment = Alignment.Center
         ) {
             val haloColor = cs.primary
-            val orbitColors = if (visuals.palette.isGoogleGradient) {
-                NvpnPalettes.GOOGLE_COLORS + NvpnPalettes.GOOGLE_COLORS.first()
-            } else {
-                listOf(Color.Transparent, visuals.palette.bright, cs.primary, Color.Transparent)
+            val orbitColors = when {
+                isDisconnecting -> listOf(Color.Transparent, Color(0xFFCBD5E1), Color(0xFF64748B), Color.Transparent)
+                visuals.palette.isGoogleGradient -> NvpnPalettes.GOOGLE_COLORS + NvpnPalettes.GOOGLE_COLORS.first()
+                else -> listOf(Color.Transparent, visuals.palette.bright, cs.primary, Color.Transparent)
             }
 
             // Drawn BEFORE the Power Orb button so every glow, arc, and wave stays directly behind it
@@ -360,24 +365,29 @@ fun HomeScreen(
                         shape = CircleShape
                     )
                     .clickable(
+                        enabled = !isDisconnecting,
                         interactionSource = interaction,
                         indication = null,
                         onClick = onToggleVpn
                     ),
                 contentAlignment = Alignment.Center
             ) {
+                val orbLabel = when {
+                    isDisconnecting -> stringResource(R.string.action_disconnecting)
+                    isConnecting -> stringResource(R.string.action_connecting)
+                    isConnected -> stringResource(R.string.action_disconnect)
+                    else -> stringResource(R.string.action_connect)
+                }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(
                         imageVector = Icons.Rounded.PowerSettingsNew,
-                        contentDescription = if (isConnected) stringResource(R.string.action_disconnect)
-                        else stringResource(R.string.action_connect),
+                        contentDescription = orbLabel,
                         tint = if (isConnected || isBusy) Color.White else cs.onSurface,
                         modifier = Modifier.size(56.dp)
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = if (isConnected) stringResource(R.string.action_disconnect)
-                        else stringResource(R.string.action_connect),
+                        text = orbLabel,
                         color = if (isConnected || isBusy) Color.White else cs.onSurface,
                         fontWeight = FontWeight.Bold,
                         fontSize = 14.sp
